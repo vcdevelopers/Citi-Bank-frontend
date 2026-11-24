@@ -1,9 +1,24 @@
 import { useState, useEffect } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSidebarCollapse } from '@/contexts/SidebarCollapseContext';
+import { useBranding } from '@/contexts/BrandingContext';
 import { UserRole, RoleLabels } from '@/types';
 import Logo from '@/components/Logo';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   LayoutDashboard,
   Users,
@@ -32,6 +47,10 @@ import {
   Layers,
   Truck,
   Undo2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sparkles,
+  GitFork,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -50,6 +69,7 @@ interface DBModule {
 }
 
 const iconMap: Record<string, React.ElementType> = {
+  'core:branding': Sparkles,
   'core:dashboard': LayoutDashboard,
   'core:users': Users,
   'core:organizations': Building2,
@@ -57,6 +77,7 @@ const iconMap: Record<string, React.ElementType> = {
   'core:departments': Layers,
   'core:roles': ShieldCheck,
   'core:settings': Settings,
+  'core:workflows': GitFork,
   'procurement:vendors': Building,
   'procurement:items': Package,
   'procurement:contracts': FileSpreadsheet,
@@ -102,6 +123,7 @@ const iconMap: Record<string, React.ElementType> = {
 };
 
 const pathMap: Record<string, string> = {
+  'core:branding': '/setup/branding',
   'core:dashboard': '/dashboard',
   'core:users': '/setup/users-roles',
   'core:organizations': '/masters/organizations',
@@ -240,6 +262,7 @@ const staticModulesFallback: DBModule[] = [
     title: 'Setup',
     order: 99,
     items: [
+      { key: 'core:branding', label: 'Branding' },
       { key: 'core:users', label: 'Users & Roles' },
       { key: 'core:settings', label: 'Role Permissions' },
       { key: 'core:workflows', label: 'Approval Workflows' },
@@ -264,7 +287,10 @@ const moduleIconMap: Record<string, React.ElementType> = {
 
 export function Sidebar() {
   const { user, logout } = useAuth();
+  const { isCollapsed, toggleCollapse } = useSidebarCollapse();
+  const { brandName, brandLogo, tagline } = useBranding();
   const location = useLocation();
+  const navigate = useNavigate();
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [modules, setModules] = useState<DBModule[]>([]);
@@ -304,11 +330,25 @@ export function Sidebar() {
   // Check user permissions dynamically
   const isFeaturePermitted = (key: string) => {
     // 1. super_admin only sees Super Admin specific menus
-    if (user.role === 'super_admin') return key.startsWith('superadmin:');
+    if (user.role === 'super_admin') {
+      if (key === 'superadmin:branding' || key === 'core:branding') return true;
+      return key.startsWith('superadmin:');
+    }
+
+    if (key === 'core:branding') {
+      if (user.permissions && user.permissions['core:branding']) {
+        return user.permissions['core:branding'].view !== false;
+      }
+      return true;
+    }
 
     // The DB injects 'core:dashboard' which creates a duplicate in the 'Setup' menu.
     // The real top-level dashboard uses the key 'reports:dashboard'.
     if (key === 'core:dashboard') return false;
+
+    // Prevent duplicate workflow entry in Procurement.
+    // The canonical approval workflow management lives exclusively under 'Setup' as 'core:workflows'.
+    if (key === 'procurement:workflows') return false;
 
     let checkKey = key;
     
@@ -398,6 +438,7 @@ export function Sidebar() {
         merged.push({ ...dbMod, title: titleToMatch });
       } else {
         dbMod.items.forEach(dbItem => {
+          if (dbItem.key === 'procurement:workflows') return;
           const hasItem = existing.items.some(i => i.key === dbItem.key);
           if (!hasItem) {
             existing.items.push(dbItem);
@@ -452,121 +493,331 @@ export function Sidebar() {
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-sidebar">
-      {/* User Info */}
-      <div className="p-4 border-b border-sidebar-border">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-10 w-10">
-            <AvatarFallback className="bg-sidebar-accent text-sidebar-foreground">
-              {user.name.split(' ').map(n => n[0]).join('')}
-            </AvatarFallback>
-          </Avatar>
-          <div className="flex flex-col">
-            {user.name && RoleLabels[user.role] && user.name.trim().toLowerCase() !== RoleLabels[user.role].trim().toLowerCase() && (
-              <span className="text-sm font-medium text-sidebar-foreground">{user.name}</span>
-            )}
-            <span className="text-xs text-sidebar-foreground/60">{RoleLabels[user.role]}</span>
-          </div>
+      {/* User Info & Toggle */}
+      {isCollapsed ? (
+        <div className="p-3 border-b border-sidebar-border flex flex-col items-center gap-3">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={toggleCollapse}
+                className="hidden lg:flex h-9 w-9 items-center justify-center rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-white transition-colors"
+                aria-label="Expand sidebar"
+              >
+                <PanelLeftOpen className="h-5 w-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Expand sidebar</TooltipContent>
+          </Tooltip>
+
+          {/* Auto-Adjusted Brand Symbol when collapsed */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {brandLogo ? (
+                <img
+                  src={brandLogo}
+                  alt={brandName}
+                  className="h-9 w-9 object-contain shrink-0"
+                />
+              ) : (
+                <div className="h-9 w-9 flex items-center justify-center text-xs font-bold text-white shrink-0">
+                  {brandName.substring(0, 2).toUpperCase()}
+                </div>
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="right">
+              <div className="font-semibold">{brandName}</div>
+              <div className="text-xs text-muted-foreground">{RoleLabels[user.role] || user.role}</div>
+            </TooltipContent>
+          </Tooltip>
         </div>
-      </div>
+      ) : (
+        <div className="p-4 border-b border-sidebar-border flex items-center justify-between gap-3 overflow-hidden">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            {brandLogo ? (
+              <img
+                src={brandLogo}
+                alt={brandName}
+                className="h-10 max-w-[120px] object-contain shrink-0"
+              />
+            ) : (
+              <div className="h-10 w-10 flex items-center justify-center font-bold text-sm text-white shrink-0">
+                {brandName.substring(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-semibold text-white truncate tracking-tight">
+                {brandName}
+              </span>
+              <span className="text-xs text-sidebar-foreground/75 truncate font-medium">
+                {RoleLabels[user.role] || user.role}
+              </span>
+            </div>
+          </div>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={toggleCollapse}
+                className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-white transition-colors"
+                aria-label="Compress sidebar"
+              >
+                <PanelLeftClose className="h-5 w-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Compress sidebar</TooltipContent>
+          </Tooltip>
+        </div>
+      )}
 
       {/* Navigation */}
-      <ScrollArea className="flex-1 px-3 py-4">
-        <nav className="space-y-1">
-          {filteredModules.map(mod => {
-            const isExpanded = expandedItems.includes(mod.title);
-            const isChildActive = mod.items.some(item =>
-              location.pathname.startsWith(getPath(item.key))
-            );
-            const ModuleIcon = moduleIconMap[mod.title] || Settings;
-
-            if (mod.title === 'Super Admin') {
-              return (
-                <div key={mod.title} className="mb-4">
-                  <div className="px-4 py-2 mb-1 text-xs font-bold text-sidebar-foreground/50 uppercase tracking-wider">
-                    Super Admin Portal
-                  </div>
-                  <div className="space-y-1">
-                    {mod.items.map(item => {
-                      const Icon = iconMap[item.key] || Settings;
-                      const path = getPath(item.key);
-                      return (
-                        <NavLink
-                          key={item.key}
-                          to={path}
-                          onClick={() => setIsMobileOpen(false)}
-                          className={({ isActive }) =>
-                            cn(
-                              'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors',
-                              isActive && 'bg-sidebar-accent text-white font-semibold'
-                            )
-                          }
-                        >
-                          <Icon className="h-5 w-5 shrink-0" />
-                          <span className="truncate">{item.label}</span>
-                        </NavLink>
-                      );
-                    })}
-                  </div>
-                </div>
+      <ScrollArea className={cn("flex-1 py-4", isCollapsed ? "px-2" : "px-3")}>
+        {isCollapsed ? (
+          <nav className="space-y-2 flex flex-col items-center">
+            {filteredModules.map(mod => {
+              const isChildActive = mod.items.some(item =>
+                location.pathname.startsWith(getPath(item.key))
               );
-            }
+              const ModuleIcon = moduleIconMap[mod.title] || Settings;
 
-            return (
-              <div key={mod.title}>
-                <button
-                  onClick={() => toggleExpanded(mod.title)}
-                  className={cn(
-                    'nav-item w-full justify-between',
-                    isChildActive && 'nav-item-active'
-                  )}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ModuleIcon className="h-5 w-5 shrink-0" />
-                    <span className="truncate">{mod.title}</span>
-                  </div>
-                  {isExpanded ? (
-                    <ChevronDown className="h-4 w-4" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" />
-                  )}
-                </button>
-                {isExpanded && (
-                  <div className="ml-8 mt-1 space-y-1">
+              if (mod.title === 'Super Admin') {
+                return (
+                  <DropdownMenu key={mod.title}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            className={cn(
+                              'flex h-10 w-10 items-center justify-center rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-white transition-colors',
+                              isChildActive && 'bg-sidebar-accent text-white font-semibold shadow-sm'
+                            )}
+                            aria-label="Super Admin Portal"
+                          >
+                            <ShieldCheck className="h-5 w-5 shrink-0" />
+                          </button>
+                        </DropdownMenuTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">Super Admin Portal</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenuContent side="right" align="start" sideOffset={12} className="w-56 bg-slate-900 border-slate-800 text-white shadow-2xl z-50 py-1">
+                      <DropdownMenuLabel className="font-semibold text-xs tracking-wider uppercase text-slate-400 px-3 py-1.5">
+                        Super Admin Portal
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator className="bg-slate-800 my-1" />
+                      {mod.items.map(item => {
+                        const Icon = iconMap[item.key] || Settings;
+                        const path = getPath(item.key);
+                        const isActive = location.pathname.startsWith(path);
+                        return (
+                          <DropdownMenuItem
+                            key={item.key}
+                            onClick={() => {
+                              navigate(path);
+                              setIsMobileOpen(false);
+                            }}
+                            className={cn(
+                              'flex items-center gap-2.5 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800 hover:text-white cursor-pointer rounded-md transition-colors',
+                              isActive && 'bg-primary text-white font-medium'
+                            )}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                );
+              }
+
+              if (mod.items.length === 1) {
+                const item = mod.items[0];
+                const path = getPath(item.key);
+                const isActive = location.pathname.startsWith(path);
+
+                return (
+                  <Tooltip key={mod.title}>
+                    <TooltipTrigger asChild>
+                      <NavLink
+                        to={path}
+                        onClick={() => setIsMobileOpen(false)}
+                        className={cn(
+                          'flex h-10 w-10 items-center justify-center rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-white transition-colors',
+                          isActive && 'bg-sidebar-accent text-white font-semibold shadow-sm'
+                        )}
+                        aria-label={mod.title}
+                      >
+                        <ModuleIcon className="h-5 w-5 shrink-0" />
+                      </NavLink>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">{mod.title}</TooltipContent>
+                  </Tooltip>
+                );
+              }
+
+              return (
+                <DropdownMenu key={mod.title}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          className={cn(
+                            'flex h-10 w-10 items-center justify-center rounded-lg text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-white transition-colors',
+                            isChildActive && 'bg-sidebar-accent text-white font-semibold shadow-sm'
+                          )}
+                          aria-label={mod.title}
+                        >
+                          <ModuleIcon className="h-5 w-5 shrink-0" />
+                        </button>
+                      </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="right">{mod.title}</TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent side="right" align="start" sideOffset={12} className="w-56 bg-slate-900 border-slate-800 text-white shadow-2xl z-50 py-1">
+                    <DropdownMenuLabel className="font-semibold text-xs tracking-wider uppercase text-slate-400 px-3 py-1.5">
+                      {mod.title}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator className="bg-slate-800 my-1" />
                     {mod.items.map(item => {
                       const Icon = iconMap[item.key] || Settings;
                       const path = getPath(item.key);
+                      const isActive = location.pathname.startsWith(path);
                       return (
-                        <NavLink
+                        <DropdownMenuItem
                           key={item.key}
-                          to={path}
-                          onClick={() => setIsMobileOpen(false)}
-                          className={({ isActive }) =>
-                            cn(
-                              'flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors',
-                              isActive && 'bg-sidebar-accent text-white font-medium'
-                            )
-                          }
+                          onClick={() => {
+                            navigate(path);
+                            setIsMobileOpen(false);
+                          }}
+                          className={cn(
+                            'flex items-center gap-2.5 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800 hover:text-white cursor-pointer rounded-md transition-colors',
+                            isActive && 'bg-primary text-white font-medium'
+                          )}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
                           <span className="truncate">{item.label}</span>
-                        </NavLink>
+                        </DropdownMenuItem>
                       );
                     })}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              );
+            })}
+          </nav>
+        ) : (
+          <nav className="space-y-1">
+            {filteredModules.map(mod => {
+              const isExpanded = expandedItems.includes(mod.title);
+              const isChildActive = mod.items.some(item =>
+                location.pathname.startsWith(getPath(item.key))
+              );
+              const ModuleIcon = moduleIconMap[mod.title] || Settings;
+
+              if (mod.title === 'Super Admin') {
+                return (
+                  <div key={mod.title} className="mb-4">
+                    <div className="px-4 py-2 mb-1 text-xs font-bold text-sidebar-foreground/50 uppercase tracking-wider">
+                      Super Admin Portal
+                    </div>
+                    <div className="space-y-1">
+                      {mod.items.map(item => {
+                        const Icon = iconMap[item.key] || Settings;
+                        const path = getPath(item.key);
+                        return (
+                          <NavLink
+                            key={item.key}
+                            to={path}
+                            onClick={() => setIsMobileOpen(false)}
+                            className={({ isActive }) =>
+                              cn(
+                                'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors',
+                                isActive && 'bg-sidebar-accent text-white font-semibold'
+                              )
+                            }
+                          >
+                            <Icon className="h-5 w-5 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
+                );
+              }
+
+              return (
+                <div key={mod.title}>
+                  <button
+                    onClick={() => toggleExpanded(mod.title)}
+                    className={cn(
+                      'nav-item w-full justify-between',
+                      isChildActive && 'nav-item-active'
+                    )}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ModuleIcon className="h-5 w-5 shrink-0" />
+                      <span className="truncate">{mod.title}</span>
+                    </div>
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" />
+                    )}
+                  </button>
+                  {isExpanded && (
+                    <div className="ml-8 mt-1 space-y-1">
+                      {mod.items.map(item => {
+                        const Icon = iconMap[item.key] || Settings;
+                        const path = getPath(item.key);
+                        return (
+                          <NavLink
+                            key={item.key}
+                            to={path}
+                            onClick={() => setIsMobileOpen(false)}
+                            className={({ isActive }) =>
+                              cn(
+                                'flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors',
+                                isActive && 'bg-sidebar-accent text-white font-medium'
+                              )
+                            }
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+        )}
       </ScrollArea>
 
       {/* Footer */}
-      <div className="p-4 border-t border-sidebar-border space-y-4">
-        <button onClick={logout} className="nav-item w-full text-destructive hover:text-destructive mt-2">
-          <LogOut className="h-5 w-5" />
-          <span>Logout</span>
-        </button>
-      </div>
+      {isCollapsed ? (
+        <div className="p-3 border-t border-sidebar-border flex justify-center">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={logout}
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-destructive hover:bg-destructive/10 transition-colors"
+                aria-label="Logout"
+              >
+                <LogOut className="h-5 w-5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="right">Logout</TooltipContent>
+          </Tooltip>
+        </div>
+      ) : (
+        <div className="p-4 border-t border-sidebar-border space-y-4">
+          <button onClick={logout} className="nav-item w-full text-destructive hover:text-destructive mt-2">
+            <LogOut className="h-5 w-5" />
+            <span>Logout</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 
@@ -593,8 +844,9 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'fixed left-0 top-0 z-40 h-screen w-64 transition-transform lg:translate-x-0',
-          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+          'fixed left-0 top-0 z-40 h-screen transition-all duration-300 ease-in-out lg:translate-x-0 overflow-x-hidden',
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full',
+          isCollapsed ? 'lg:w-16 w-64' : 'w-64'
         )}
       >
         {sidebarContent}

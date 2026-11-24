@@ -16,9 +16,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Search, Bell, Settings, User, LogOut, HelpCircle, BookOpen, FileText, PlayCircle, Lightbulb } from 'lucide-react';
+import { Search, Bell, Settings, User, LogOut, HelpCircle, BookOpen, FileText, PlayCircle, Lightbulb, CheckCheck, X } from 'lucide-react';
 import { RoleLabels } from '@/types';
 import {
   Sheet,
@@ -110,6 +110,37 @@ export function Header() {
         description: `Failed to open notification: ${err.message || 'Unknown error'}`,
         variant: "destructive"
       });
+    }
+  };
+
+  const handleMarkAllAsRead = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await notificationsAPI.markAllAsRead();
+      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+      toast({
+        title: "Marked as read",
+        description: "All notifications have been marked as read."
+      });
+    } catch (err: any) {
+      console.error(err);
+      try {
+        const unread = notifications.filter(n => !n.is_read);
+        await Promise.all(unread.map(n => notificationsAPI.markAsRead(n.id)));
+        setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+      } catch (e2) {
+        console.error(e2);
+      }
+    }
+  };
+
+  const handleSingleMarkRead = async (e: React.MouseEvent, id: number) => {
+    e.stopPropagation();
+    try {
+      await notificationsAPI.markAsRead(id);
+      setNotifications(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+    } catch (err: any) {
+      console.error(err);
     }
   };
 
@@ -254,9 +285,21 @@ export function Header() {
                   )}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80 max-h-96 overflow-y-auto scrollbar-thin">
-                <DropdownMenuLabel className="sticky top-0 bg-background z-10 pt-2 pb-1">Notifications</DropdownMenuLabel>
-                <DropdownMenuSeparator className="sticky top-8 z-10" />
+              <DropdownMenuContent align="end" className="w-84 max-h-96 overflow-y-auto scrollbar-thin">
+                <div className="flex items-center justify-between sticky top-0 bg-background z-10 pt-2.5 pb-2 px-3 border-b border-border/50">
+                  <span className="font-semibold text-sm">Notifications</span>
+                  {notifications.some(n => !n.is_read) && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllAsRead}
+                      className="text-xs text-primary hover:underline font-medium cursor-pointer flex items-center gap-1"
+                      title="Mark all notifications as read"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Mark all as read
+                    </button>
+                  )}
+                </div>
                 {notifications.length > 0 ? (
                   notifications.map((notif: any, idx: number) => (
                     <DropdownMenuItem 
@@ -264,9 +307,21 @@ export function Header() {
                       className={`flex flex-col items-start gap-1 p-3 cursor-pointer ${notif.is_read ? 'opacity-70' : 'bg-slate-50 dark:bg-slate-900/50'}`}
                       onClick={() => handleNotificationClick(notif)}
                     >
-                      <span className={`font-medium ${!notif.is_read ? 'text-slate-900 dark:text-slate-100' : ''}`}>
-                        {notif.title}
-                      </span>
+                      <div className="flex items-center justify-between w-full gap-2">
+                        <span className={`font-medium ${!notif.is_read ? 'text-slate-900 dark:text-slate-100' : ''}`}>
+                          {notif.title}
+                        </span>
+                        {!notif.is_read && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleSingleMarkRead(e, notif.id)}
+                            className="text-[11px] text-primary hover:text-primary/80 font-medium px-1.5 py-0.5 rounded hover:bg-primary/10 transition-colors shrink-0"
+                            title="Mark as read"
+                          >
+                            Mark read
+                          </button>
+                        )}
+                      </div>
                       {notif.message && <span className="text-sm text-muted-foreground">{notif.message}</span>}
                       <span className="text-xs text-muted-foreground mt-1">
                         {new Date(notif.created_at || Date.now()).toLocaleString()}
@@ -319,14 +374,15 @@ export function Header() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 px-2">
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="bg-primary text-primary-foreground text-sm">
-                  {user.name.split(' ').map(n => n[0]).join('')}
-                </AvatarFallback>
+              <Avatar className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
+                {user.avatar ? (
+                  <AvatarImage src={user.avatar} alt={user.name} />
+                ) : (
+                  <AvatarFallback className="bg-transparent text-transparent" />
+                )}
               </Avatar>
               <div className="hidden md:flex flex-col items-start">
                 <span className="text-sm font-medium">{user.name}</span>
-                <span className="text-xs text-muted-foreground">{RoleLabels[user.role]}</span>
               </div>
             </Button>
           </DropdownMenuTrigger>

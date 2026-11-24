@@ -28,6 +28,7 @@ import {
   CheckSquare,
   Trash2,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -621,9 +622,22 @@ export default function PurchaseOrders() {
 function PODetailView({ po, onClose, onRefresh, onDownload }: { po: PurchaseOrder; onClose: () => void; onRefresh: () => void; onDownload: (po: any) => void }) {
   const { timeline, fetchTimeline } = useWorkflow();
 
+  const handleRefresh = async () => {
+    await fetchTimeline('orders', po.id);
+    onRefresh();
+  };
+
   useEffect(() => {
     fetchTimeline('orders', po.id);
-  }, [po.id]);
+    const interval = setInterval(() => {
+      fetchTimeline('orders', po.id);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, [po.id, po.status]);
+
+  const effectiveStatus = (timeline as any)?.status === 'approved' || timeline?.instance?.status === 'approved' || timeline?.document?.status === 'approved'
+    ? 'approved'
+    : (timeline?.instance?.status || timeline?.document?.status || (timeline as any)?.status || po.status);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -639,13 +653,24 @@ function PODetailView({ po, onClose, onRefresh, onDownload }: { po: PurchaseOrde
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onClose}>
-      <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <CardHeader className="flex flex-row items-center justify-between">
+      <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto relative" onClick={(e) => e.stopPropagation()}>
+        <CardHeader className="flex flex-row items-center justify-between pb-4 sticky top-0 bg-white dark:bg-slate-900 z-30 border-b border-slate-100 dark:border-slate-800 shadow-xs">
           <div>
             <CardTitle>{po.id}</CardTitle>
             <p className="text-muted-foreground">{po.vendorName}</p>
           </div>
-          <StatusBadge status={po.status} />
+          <div className="flex items-center gap-3">
+            <StatusBadge status={effectiveStatus} />
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-700 dark:hover:text-white p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              title="Close"
+              aria-label="Close modal"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Summary */}
@@ -831,7 +856,7 @@ function PODetailView({ po, onClose, onRefresh, onDownload }: { po: PurchaseOrde
 
           {/* Reusable Workflow Engine Engine Integration */}
           <div className="pt-6 border-t">
-            <WorkflowContainer module="orders" entityId={po.id} onWorkflowUpdate={onRefresh} />
+            <WorkflowContainer module="orders" entityId={po.id} onWorkflowUpdate={handleRefresh} />
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t">

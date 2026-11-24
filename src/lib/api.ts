@@ -185,6 +185,16 @@ export const api = {
   deleteUser: (id: string | number) => request<void>(`/api/users/${id}/`, {
     method: 'DELETE'
   }),
+  changeUserPassword: (id: string | number, data: { password: string; send_email?: boolean }) =>
+    request<any>(`/api/users/${id}/change-password/`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  sendUserCredentials: (id: string | number, data?: { password?: string }) =>
+    request<any>(`/api/users/${id}/send-credentials/`, {
+      method: 'POST',
+      body: JSON.stringify(data || {}),
+    }),
   getUsersHierarchy: () => request<any[]>('/api/setups/users-hierarchy'),
   assignUserContext: (data: {
     userId: string;

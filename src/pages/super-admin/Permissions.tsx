@@ -90,6 +90,7 @@ const MODULE_ACCESS_SECTIONS: ModuleSection[] = [
     id: "setup_admin",
     title: "Setup & Administration",
     items: [
+      { key: "core:branding", label: "Branding", starred: true },
       { key: "core:users", label: "Users & Roles" },
       { key: "core:settings", label: "Role Permissions" },
       { key: "core:workflows", label: "Approval Workflows" },
@@ -241,6 +242,31 @@ export default function SuperAdminPermissions() {
     }));
   };
 
+  // Toggle all 4 permissions for a single row
+  const toggleRowAll = (featureKey: string, enabled: boolean) => {
+    setPermissions((prev) => ({
+      ...prev,
+      [featureKey]: {
+        view: enabled,
+        create: enabled,
+        modify: enabled,
+        delete: enabled,
+      },
+    }));
+  };
+
+  const isRowAllChecked = (featureKey: string) => {
+    const p = permissions[featureKey];
+    return !!(p?.view && p?.create && p?.modify && p?.delete);
+  };
+
+  const isRowIndeterminate = (featureKey: string) => {
+    const p = permissions[featureKey];
+    if (!p) return false;
+    const count = [p.view, p.create, p.modify, p.delete].filter(Boolean).length;
+    return count > 0 && count < 4;
+  };
+
   const toggleGroupPermission = (group: ModuleSection, action: ActionKey, enabled: boolean) => {
     setPermissions((prev) => {
       const next = { ...prev };
@@ -254,6 +280,22 @@ export default function SuperAdminPermissions() {
     });
   };
 
+  // Toggle all modules in a group across all 4 actions
+  const toggleGroupAll = (group: ModuleSection, enabled: boolean) => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      group.items.forEach((feature) => {
+        next[feature.key] = {
+          view: enabled,
+          create: enabled,
+          modify: enabled,
+          delete: enabled,
+        };
+      });
+      return next;
+    });
+  };
+
   const isGroupActionChecked = (group: ModuleSection, action: ActionKey) => {
     return group.items.length > 0 && group.items.every((feature) => !!permissions[feature.key]?.[action]);
   };
@@ -261,6 +303,68 @@ export default function SuperAdminPermissions() {
   const isGroupActionIndeterminate = (group: ModuleSection, action: ActionKey) => {
     const anyChecked = group.items.some((feature) => !!permissions[feature.key]?.[action]);
     return anyChecked && !isGroupActionChecked(group, action);
+  };
+
+  const isGroupAllChecked = (group: ModuleSection) => {
+    return group.items.length > 0 && group.items.every((feature) => isRowAllChecked(feature.key));
+  };
+
+  const isGroupIndeterminate = (group: ModuleSection) => {
+    const anyChecked = group.items.some((feature) => {
+      const p = permissions[feature.key];
+      return p && (p.view || p.create || p.modify || p.delete);
+    });
+    return anyChecked && !isGroupAllChecked(group);
+  };
+
+  // Toggle entire column across all modules
+  const toggleColumnAll = (action: ActionKey, enabled: boolean) => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      MODULE_ACCESS_SECTIONS.forEach((group) => {
+        group.items.forEach((feature) => {
+          next[feature.key] = {
+            ...(next[feature.key] || { view: false, create: false, modify: false, delete: false }),
+            [action]: enabled,
+          };
+        });
+      });
+      return next;
+    });
+  };
+
+  const isColumnAllChecked = (action: ActionKey) => {
+    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    return allItems.length > 0 && allItems.every((feature) => !!permissions[feature.key]?.[action]);
+  };
+
+  const isColumnIndeterminate = (action: ActionKey) => {
+    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    const anyChecked = allItems.some((feature) => !!permissions[feature.key]?.[action]);
+    return anyChecked && !isColumnAllChecked(action);
+  };
+
+  // Toggle ALL modules in the entire page
+  const toggleSelectAllModules = (enabled: boolean) => {
+    setPermissions((prev) => {
+      const next = { ...prev };
+      MODULE_ACCESS_SECTIONS.forEach((group) => {
+        group.items.forEach((feature) => {
+          next[feature.key] = {
+            view: enabled,
+            create: enabled,
+            modify: enabled,
+            delete: enabled,
+          };
+        });
+      });
+      return next;
+    });
+  };
+
+  const isAllModulesChecked = () => {
+    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    return allItems.length > 0 && allItems.every((feature) => isRowAllChecked(feature.key));
   };
 
   const syncMutation = useMutation({
@@ -394,30 +498,115 @@ export default function SuperAdminPermissions() {
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase font-bold text-slate-400 dark:text-slate-500 tracking-wider">
-                        <th className="px-5 py-3.5 w-[30%]">Module</th>
-                        <th className="px-5 py-3.5 text-center w-[17.5%]">View</th>
-                        <th className="px-5 py-3.5 text-center w-[17.5%]">Create</th>
-                        <th className="px-5 py-3.5 text-center w-[17.5%]">Modify</th>
-                        <th className="px-5 py-3.5 text-center w-[17.5%]">Delete</th>
+                        <th className="px-5 py-3.5 w-[30%]">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={isAllModulesChecked()}
+                                ref={(el) => {
+                                  if (el) {
+                                    const anyChecked = MODULE_ACCESS_SECTIONS.flatMap(g => g.items).some(f => {
+                                      const p = permissions[f.key];
+                                      return p && (p.view || p.create || p.modify || p.delete);
+                                    });
+                                    el.indeterminate = anyChecked && !isAllModulesChecked();
+                                  }
+                                }}
+                                onChange={(e) => toggleSelectAllModules(e.target.checked)}
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                title="Select / Deselect all modules"
+                              />
+                              <span>Module</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 lowercase text-[10px] font-normal mr-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleSelectAllModules(true)}
+                                className="text-primary hover:underline font-semibold"
+                              >
+                                select all
+                              </button>
+                              <span className="text-slate-300">/</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleSelectAllModules(false)}
+                                className="text-slate-400 hover:underline"
+                              >
+                                clear
+                              </button>
+                            </div>
+                          </div>
+                        </th>
+                        {ACTION_KEYS.map((action) => (
+                          <th key={action} className="px-5 py-3.5 text-center w-[17.5%]">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                checked={isColumnAllChecked(action)}
+                                ref={(el) => {
+                                  if (el) el.indeterminate = isColumnIndeterminate(action);
+                                }}
+                                onChange={(e) => toggleColumnAll(action, e.target.checked)}
+                                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                title={`Select / Deselect all ${action}`}
+                              />
+                              <span>{action}</span>
+                            </div>
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                       {MODULE_ACCESS_SECTIONS.flatMap((group) => {
                         const isOpen = !!openGroups[group.title];
                         const parentRow = (
-                          <tr key={`${group.id}-parent`} className="bg-slate-50/35 hover:bg-slate-50/50 dark:bg-slate-950/10 dark:hover:bg-slate-950/20 border-b border-slate-200/50">
+                          <tr key={`${group.id}-parent`} className="bg-slate-50/50 hover:bg-slate-50/70 dark:bg-slate-950/20 dark:hover:bg-slate-950/30 border-b border-slate-200/50">
                             <td className="px-5 py-3.5">
-                              <button
-                                onClick={() => setOpenGroups(p => ({ ...p, [group.title]: !isOpen }))}
-                                className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold"
-                              >
-                                <span className={`text-[10px] transition-transform ${isOpen ? "rotate-90" : ""}`}>▸</span>
-                                <span className="uppercase tracking-wide text-[10px]">{group.title}</span>
-                                <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[9px] font-semibold text-slate-500">{group.items.length}</span>
-                              </button>
+                              <div className="flex items-center justify-between">
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenGroups(p => ({ ...p, [group.title]: !isOpen }))}
+                                  className="flex items-center gap-1.5 text-slate-900 dark:text-white font-bold"
+                                >
+                                  <span className={`text-[10px] transition-transform ${isOpen ? "rotate-90" : ""}`}>▸</span>
+                                  <span className="uppercase tracking-wide text-[10px]">{group.title}</span>
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[9px] font-semibold text-slate-500">{group.items.length}</span>
+                                </button>
+                                <div className="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground mr-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={isGroupAllChecked(group)}
+                                    ref={(el) => {
+                                      if (el) el.indeterminate = isGroupIndeterminate(group);
+                                    }}
+                                    onChange={(e) => toggleGroupAll(group, e.target.checked)}
+                                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                    title={`Toggle all in ${group.title}`}
+                                  />
+                                  <span
+                                    className="cursor-pointer hover:text-primary select-none text-[9px] uppercase tracking-wider"
+                                    onClick={() => toggleGroupAll(group, !isGroupAllChecked(group))}
+                                  >
+                                    {isGroupAllChecked(group) ? "Deselect" : "Select all"}
+                                  </span>
+                                </div>
+                              </div>
                             </td>
                             {ACTION_KEYS.map((action) => (
                               <td key={`${group.id}-${action}`} className="px-5 py-3.5 text-center">
+                                <div className="flex items-center justify-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={isGroupActionChecked(group, action)}
+                                    ref={(el) => {
+                                      if (el) el.indeterminate = isGroupActionIndeterminate(group, action);
+                                    }}
+                                    onChange={(e) => toggleGroupPermission(group, action, e.target.checked)}
+                                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                    title={`Toggle ${action} for ${group.title}`}
+                                  />
+                                </div>
                               </td>
                             ))}
                           </tr>
@@ -427,12 +616,41 @@ export default function SuperAdminPermissions() {
 
                         const childRows = group.items.map((feature) => {
                           const featurePerms = permissions[feature.key] || { view: false, create: false, modify: false, delete: false };
+                          const isRowChecked = isRowAllChecked(feature.key);
+                          const isRowPartial = isRowIndeterminate(feature.key);
+
                           return (
                             <tr key={feature.key} className="hover:bg-slate-50/20 dark:hover:bg-slate-900/10 transition-colors">
-                              <td className="px-5 py-3 pl-9">
-                                <div className="flex items-center gap-2">
-                                  <Star className={`h-3.5 w-3.5 ${feature.starred ? "text-orange-500 fill-orange-500" : "text-slate-300 dark:text-slate-700"}`} />
-                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{feature.label}</span>
+                              <td className="px-5 py-3 pl-6">
+                                <div className="flex items-center justify-between">
+                                  <div className="flex items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={isRowChecked}
+                                      ref={(el) => {
+                                        if (el) el.indeterminate = isRowPartial;
+                                      }}
+                                      onChange={(e) => toggleRowAll(feature.key, e.target.checked)}
+                                      className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                      title={`Select all permissions for ${feature.label}`}
+                                    />
+                                    <Star className={`h-3.5 w-3.5 ${feature.starred ? "text-orange-500 fill-orange-500" : "text-slate-300 dark:text-slate-700"}`} />
+                                    <span
+                                      className="font-semibold text-slate-700 dark:text-slate-300 cursor-pointer hover:text-primary transition-colors select-none"
+                                      onClick={() => toggleRowAll(feature.key, !isRowChecked)}
+                                      title="Click to toggle entire row"
+                                    >
+                                      {feature.label}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleRowAll(feature.key, !isRowChecked)}
+                                    className="text-[9px] uppercase tracking-wider text-muted-foreground hover:text-primary px-1.5 py-0.5 rounded border border-transparent hover:border-slate-200 dark:hover:border-slate-800 transition mr-2"
+                                    title="Toggle all 4 permissions for this row"
+                                  >
+                                    {isRowChecked ? "clear" : "all"}
+                                  </button>
                                 </div>
                               </td>
                               {ACTION_KEYS.map((action) => (
@@ -449,8 +667,7 @@ export default function SuperAdminPermissions() {
 
                         return [parentRow, ...childRows];
                       })}
-                    </tbody>
-                  </table>
+                    </tbody></table>
                 </div>
               </CardContent>
             </Card>

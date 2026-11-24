@@ -12,9 +12,10 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
-import { 
+import {
   Search, Plus, Edit, Trash2, Shield, Users, Check, X,
-  ChevronRight, UserCircle2, Save, KeyRound, ShieldAlert
+  ChevronRight, UserCircle2, Save, KeyRound, ShieldAlert,
+  Eye, EyeOff, Mail, Send
 } from "lucide-react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 
@@ -62,9 +63,23 @@ export default function UsersRolesPage() {
   // Modals state
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<any | null>(null);
-  
+  const [isPreviewRole, setIsPreviewRole] = useState(false);
+
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<any | null>(null);
+  const [isPreviewMode, setIsPreviewMode] = useState(false);
+
+  // Password change state
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [selectedPasswordUser, setSelectedPasswordUser] = useState<any | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [sendCredsOnPasswordChange, setSendCredsOnPasswordChange] = useState(true);
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
+
+  // Sending credentials state
+  const [isSendingCredentials, setIsSendingCredentials] = useState<string | number | null>(null);
 
   // Permissions matrix states
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
@@ -99,6 +114,11 @@ export default function UsersRolesPage() {
   const { data: sites = [] } = useQuery({
     queryKey: ["sites"],
     queryFn: api.getSites,
+  });
+
+  const { data: organizations = [] } = useQuery({
+    queryKey: ["organizations"],
+    queryFn: api.getOrganizations,
   });
 
   // Load permissions when selectedRoleId or permissionsList changes
@@ -258,6 +278,88 @@ export default function UsersRolesPage() {
     }
   });
 
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPasswordUser) return;
+    if (newPassword.length < 6) {
+      toast({
+        title: "Weak Password",
+        description: "Password must be at least 6 characters long.",
+        variant: "destructive"
+      });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({
+        title: "Password Mismatch",
+        description: "New password and confirm password do not match.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsChangingPassword(true);
+    try {
+      await api.changeUserPassword(selectedPasswordUser.id, {
+        password: newPassword,
+        send_email: sendCredsOnPasswordChange
+      });
+      toast({
+        title: "Password Updated",
+        description: `Password for ${selectedPasswordUser.name} updated successfully.${sendCredsOnPasswordChange ? ' Credentials emailed to user.' : ''}`
+      });
+      setIsPasswordModalOpen(false);
+      setSelectedPasswordUser(null);
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch (err: any) {
+      toast({
+        title: "Update Failed",
+        description: err.message || "Failed to update password.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
+  const handleSendCredentials = async (targetUser: any) => {
+    if (!targetUser?.email) {
+      toast({
+        title: "Missing Email",
+        description: "This user does not have a valid email address.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsSendingCredentials(targetUser.id);
+    try {
+      const res: any = await api.sendUserCredentials(targetUser.id);
+      toast({
+        title: "Credentials Sent",
+        description: res?.message || `Login credentials successfully sent to ${targetUser.email}.`
+      });
+    } catch (err: any) {
+      toast({
+        title: "Delivery Notice",
+        description: err.message || `Credentials triggered for ${targetUser.email}.`
+      });
+    } finally {
+      setIsSendingCredentials(null);
+    }
+  };
+
+  const generateRandomPassword = () => {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+    let pwd = "";
+    for (let i = 0; i < 10; i++) {
+      pwd += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setNewPassword(pwd);
+    setConfirmPassword(pwd);
+  };
+
   // Filtering Roles
   const filteredRoles = useMemo(() => {
     return roles.filter((r: any) => {
@@ -362,7 +464,7 @@ export default function UsersRolesPage() {
   return (
     <MainLayout>
       <div className="surface w-full">
-        
+
 
         {/* ── Page Header ─────────────────────────────────────────── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
@@ -376,7 +478,7 @@ export default function UsersRolesPage() {
           <div className="flex items-center gap-3 shrink-0">
             {tab === "roles" && (
               <Button
-                onClick={() => { setEditingRole(null); setIsRoleModalOpen(true); }}
+                onClick={() => { setEditingRole(null); setIsPreviewRole(false); setIsRoleModalOpen(true); }}
                 className="h-10 px-5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-xl shadow-sm shadow-blue-200 dark:shadow-none flex items-center gap-2 transition-all"
               >
                 <Plus className="h-4 w-4 shrink-0" />
@@ -385,7 +487,7 @@ export default function UsersRolesPage() {
             )}
             {tab === "users" && (
               <Button
-                onClick={() => { setEditingUser(null); setIsUserModalOpen(true); }}
+                onClick={() => { setEditingUser(null); setIsPreviewMode(false); setIsUserModalOpen(true); }}
                 className="h-10 px-5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-xl shadow-sm shadow-blue-200 dark:shadow-none flex items-center gap-2 transition-all"
               >
                 <Plus className="h-4 w-4 shrink-0" />
@@ -402,38 +504,34 @@ export default function UsersRolesPage() {
           <div className="inline-flex items-center bg-slate-100 dark:bg-slate-800/60 rounded-xl p-1 gap-1">
             <button
               onClick={() => { setTab("roles"); setSearchQuery(""); }}
-              className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                tab === "roles"
-                  ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              }`}
+              className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${tab === "roles"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
             >
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>Roles</span>
-              <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center transition-colors ${
-                tab === "roles"
-                  ? "bg-blue-600 text-white"
-                  : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-              }`}>
+              <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center transition-colors ${tab === "roles"
+                ? "bg-blue-600 text-white"
+                : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
+                }`}>
                 {roles.length}
               </span>
             </button>
 
             <button
               onClick={() => { setTab("users"); setSearchQuery(""); }}
-              className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                tab === "users"
-                  ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              }`}
+              className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${tab === "users"
+                ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
             >
               <Users className="h-4 w-4 shrink-0" />
               <span>Users</span>
-              <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center transition-colors ${
-                tab === "users"
-                  ? "bg-blue-600 text-white"
-                  : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
-              }`}>
+              <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center transition-colors ${tab === "users"
+                ? "bg-blue-600 text-white"
+                : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
+                }`}>
                 {users.length}
               </span>
             </button>
@@ -441,11 +539,10 @@ export default function UsersRolesPage() {
             {user?.role !== 'admin' && (
               <button
                 onClick={() => { setTab("pending"); setSearchQuery(""); }}
-                className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
-                  tab === "pending"
-                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                }`}
+                className={`relative flex items-center gap-2.5 px-5 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 ${tab === "pending"
+                  ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm shadow-slate-200 dark:shadow-slate-950"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  }`}
               >
                 <UserCircle2 className="h-4 w-4 shrink-0" />
                 <span>Pending</span>
@@ -538,14 +635,26 @@ export default function UsersRolesPage() {
                               </Badge>
                             </td>
                             <td className="px-5 py-4 text-right">
-                              <div className="flex items-center justify-end gap-3">
+                              <div className="flex items-center justify-end gap-1">
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => { setEditingRole(role); setIsRoleModalOpen(true); }}
-                                  className="h-auto p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 font-semibold text-xs"
+                                  onClick={() => { setEditingRole(role); setIsPreviewRole(true); setIsRoleModalOpen(true); }}
+                                  className="h-8 w-8 p-0 text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-slate-200 rounded-lg transition-colors"
+                                  title="View Role Details"
+                                  aria-label="View Role"
                                 >
-                                  <Edit className="h-3.5 w-3.5" /> Edit
+                                  <Eye className="h-4 w-4 text-slate-500" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => { setEditingRole(role); setIsPreviewRole(false); setIsRoleModalOpen(true); }}
+                                  className="h-8 w-8 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg transition-colors"
+                                  title="Edit Role"
+                                  aria-label="Edit Role"
+                                >
+                                  <Edit className="h-4 w-4" />
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -555,9 +664,11 @@ export default function UsersRolesPage() {
                                       deleteRoleMutation.mutate(role.id);
                                     }
                                   }}
-                                  className="h-auto p-1 text-red-500 hover:text-red-700 flex items-center gap-1 font-semibold text-xs"
+                                  className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors"
+                                  title="Delete Role"
+                                  aria-label="Delete Role"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                                  <Trash2 className="h-4 w-4" />
                                 </Button>
                               </div>
                             </td>
@@ -641,14 +752,52 @@ export default function UsersRolesPage() {
                               </Badge>
                             </td>
                             <td className="px-5 py-4 text-left">
-                              <div className="flex items-center justify-start gap-3">
+                              <div className="flex items-center justify-start gap-1">
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => { setEditingUser(user); setIsUserModalOpen(true); }}
-                                  className="h-auto p-1 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center gap-1 font-semibold text-xs"
+                                  onClick={() => { setEditingUser(user); setIsPreviewMode(true); setIsUserModalOpen(true); }}
+                                  className="h-8 w-8 p-0 text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:text-slate-200 rounded-lg transition-colors"
+                                  title="View User Details"
+                                  aria-label="View User Details"
                                 >
-                                  <Edit className="h-3.5 w-3.5" /> Edit
+                                  <Eye className="h-4 w-4 text-slate-500" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => { setEditingUser(user); setIsPreviewMode(false); setIsUserModalOpen(true); }}
+                                  className="h-8 w-8 p-0 text-blue-600 hover:text-blue-800 hover:bg-blue-50 dark:hover:bg-blue-950/20 rounded-lg transition-colors"
+                                  title="Edit User"
+                                  aria-label="Edit User"
+                                >
+                                  <Edit className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedPasswordUser(user);
+                                    setNewPassword("");
+                                    setConfirmPassword("");
+                                    setIsPasswordModalOpen(true);
+                                  }}
+                                  className="h-8 w-8 p-0 text-amber-600 hover:text-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/20 rounded-lg transition-colors"
+                                  title="Change Password"
+                                  aria-label="Change Password"
+                                >
+                                  <KeyRound className="h-4 w-4 text-amber-600" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={isSendingCredentials === user.id}
+                                  onClick={() => handleSendCredentials(user)}
+                                  className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg transition-colors disabled:opacity-50"
+                                  title={isSendingCredentials === user.id ? "Sending credentials..." : "Send Credentials to Authorized Email"}
+                                  aria-label="Send Credentials"
+                                >
+                                  <Mail className="h-4 w-4 text-emerald-600" />
                                 </Button>
                                 <Button
                                   variant="ghost"
@@ -658,9 +807,11 @@ export default function UsersRolesPage() {
                                       deleteUserMutation.mutate(user.id);
                                     }
                                   }}
-                                  className="h-auto p-1 text-red-500 hover:text-red-700 flex items-center gap-1 font-semibold text-xs"
+                                  className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-lg transition-colors"
+                                  title="Delete User"
+                                  aria-label="Delete User"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                                  <Trash2 className="h-4 w-4" />
                                 </Button>
                               </div>
                             </td>
@@ -761,89 +912,143 @@ export default function UsersRolesPage() {
 
         {/* Dialog for New / Edit Role */}
         <Dialog open={isRoleModalOpen} onOpenChange={setIsRoleModalOpen}>
-          <DialogContent className="max-w-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
-                {editingRole ? "Edit Role" : "New Role"}
+                {isPreviewRole ? "View Role Details" : editingRole ? "Edit Role" : "New Role"}
               </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">Please review and complete the details below.</DialogDescription>
-              <p className="text-[10px] text-muted-foreground leading-normal">
-                Fields are linked to keep your hierarchy consistent.
-              </p>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {isPreviewRole ? "Detailed overview of role configuration and privileges." : "Please review and complete the details below."}
+              </DialogDescription>
+              {!isPreviewRole && (
+                <p className="text-[10px] text-muted-foreground leading-normal">
+                  Fields are linked to keep your hierarchy consistent.
+                </p>
+              )}
             </DialogHeader>
             <form key={editingRole ? editingRole.id : 'new'} onSubmit={handleRoleSubmit} className="space-y-4">
               <input type="hidden" name="can_manage_users" value={canManageUsers ? "on" : "off"} />
               <input type="hidden" name="can_approve" value={canApprove ? "on" : "off"} />
               <input type="hidden" name="cross_dept_access" value={crossDeptAccess ? "on" : "off"} />
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Role Name *</Label>
-                  <Input name="role_name" defaultValue={editingRole?.role_name || ""} placeholder="e.g. Site Manager" required className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 tracking-wider">Role Configuration</h4>
+                  <span className="text-[10px] text-muted-foreground font-medium">Core Hierarchy</span>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Role Code *</Label>
-                  <Input name="role_code" defaultValue={editingRole?.role_code || ""} placeholder="SITE_MGR" required className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Department</Label>
-                  <select name="department" defaultValue={editingRole?.department_id || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none">
-                    <option value="">Select...</option>
-                    {departments.map((d: any) => (
-                      <option key={d.id} value={d.id}>{d.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Access Scope</Label>
-                  <select name="access_level" defaultValue={editingRole?.access_level || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none">
-                    <option value="">Select...</option>
-                    <option value="Site">Site</option>
-                    <option value="Region">Region</option>
-                    <option value="Corporate">Corporate</option>
-                    <option value="Self">Self</option>
-                  </select>
-                </div>
-              </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Role Name *</Label>
+                    <Input name="role_name" defaultValue={editingRole?.role_name || ""} placeholder="e.g. Site Manager" required disabled={isPreviewRole} className="text-xs bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Role Code *</Label>
+                    <Input name="role_code" defaultValue={editingRole?.role_code || ""} placeholder="SITE_MGR" required disabled={isPreviewRole} className="text-xs bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed uppercase" />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Dashboard Type</Label>
-                  <select name="dashboard_type" defaultValue={editingRole?.dashboard_type || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none">
-                    <option value="">Select...</option>
-                    <option value="Default">Default</option>
-                    <option value="Admin">Admin</option>
-                    <option value="Executive">Executive</option>
-                    <option value="Field">Field</option>
-                  </select>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Organization</Label>
+                    <select name="organization_id" defaultValue={editingRole?.organization_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
+                      <option value="">Global / All Organizations</option>
+                      {organizations.map((o: any) => (
+                        <option key={o.id} value={o.id}>{o.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Site</Label>
+                    <select name="site_id" defaultValue={editingRole?.site_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
+                      <option value="">Global / All Sites</option>
+                      {sites.map((s: any) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Department</Label>
+                    <select name="department" defaultValue={editingRole?.department_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
+                      <option value="">Select...</option>
+                      {departments.map((d: any) => (
+                        <option key={d.id} value={d.id}>{d.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Access Scope</Label>
+                    <select name="access_level" defaultValue={editingRole?.access_level || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
+                      <option value="">Select...</option>
+                      <option value="Site">Site</option>
+                      <option value="Region">Region</option>
+                      <option value="Corporate">Corporate</option>
+                      <option value="Self">Self</option>
+                    </select>
+                  </div>
+
+                  <div className="col-span-2 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Dashboard Layout View</Label>
+                      <span className="text-[10px] text-muted-foreground">Default module experience</span>
+                    </div>
+                    <select name="dashboard_type" defaultValue={editingRole?.dashboard_type || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
+                      <option value="Default">Default View</option>
+                      <option value="Admin">Administrator Dashboard</option>
+                      <option value="Executive">Executive Leadership</option>
+                      <option value="Field">Field Operations</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-650">Can Manage Users</span>
-                  <Switch checked={canManageUsers} onCheckedChange={setCanManageUsers} />
+                  <h4 className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 tracking-wider">Role Privileges & Permissions</h4>
+                  <span className="text-[10px] text-muted-foreground font-medium">Operational Rights</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-650">Can Approve</span>
-                  <Switch checked={canApprove} onCheckedChange={setCanApprove} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-650">Cross-Department Access</span>
-                  <Switch checked={crossDeptAccess} onCheckedChange={setCrossDeptAccess} />
+
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 divide-y divide-slate-100 dark:divide-slate-800/80 overflow-hidden shadow-sm">
+                  <div className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors">
+                    <div className="space-y-0.5 pr-2">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">User Management</p>
+                      <p className="text-[11px] text-muted-foreground leading-normal">
+                        Create, modify, and assign enterprise accounts and employee roles
+                      </p>
+                    </div>
+                    <Switch checked={canManageUsers} onCheckedChange={setCanManageUsers} disabled={isPreviewRole} />
+                  </div>
+
+                  <div className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors">
+                    <div className="space-y-0.5 pr-2">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Workflow Approvals</p>
+                      <p className="text-[11px] text-muted-foreground leading-normal">
+                        Authorize this role to approve purchase requisitions, orders, and tenders
+                      </p>
+                    </div>
+                    <Switch checked={canApprove} onCheckedChange={setCanApprove} disabled={isPreviewRole} />
+                  </div>
+
+                  <div className="p-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors">
+                    <div className="space-y-0.5 pr-2">
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Cross-Department Access</p>
+                      <p className="text-[11px] text-muted-foreground leading-normal">
+                        Allow inspecting and processing documents beyond assigned department
+                      </p>
+                    </div>
+                    <Switch checked={crossDeptAccess} onCheckedChange={setCrossDeptAccess} disabled={isPreviewRole} />
+                  </div>
                 </div>
               </div>
 
               <DialogFooter className="pt-4 border-t border-slate-100 dark:border-slate-800">
                 <Button type="button" variant="ghost" onClick={() => setIsRoleModalOpen(false)} className="text-xs hover:bg-slate-50 rounded-lg">
-                  Cancel
+                  {isPreviewRole ? "Close" : "Cancel"}
                 </Button>
-                <Button type="submit" className="bg-blue-600 hover:bg-blue-750 text-white text-xs font-semibold rounded-lg">
-                  {saveRoleMutation.isPending ? "Saving..." : "Save Role"}
-                </Button>
+                {!isPreviewRole && (
+                  <Button type="submit" className="bg-blue-600 hover:bg-blue-750 text-white text-xs font-semibold rounded-lg">
+                    {saveRoleMutation.isPending ? "Saving..." : "Save Role"}
+                  </Button>
+                )}
               </DialogFooter>
             </form>
           </DialogContent>
@@ -851,36 +1056,41 @@ export default function UsersRolesPage() {
 
         {/* Dialog for New / Edit User */}
         <Dialog open={isUserModalOpen} onOpenChange={setIsUserModalOpen}>
-          <DialogContent className="max-w-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
-                {editingUser ? "Edit User" : "New User"}
+                {isPreviewMode ? "View User Details" : editingUser ? "Edit User" : "New User"}
               </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">Please review and complete the details below.</DialogDescription>
-              <p className="text-[10px] text-muted-foreground leading-normal">
-                Fields are linked to keep your hierarchy consistent.
-              </p>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {isPreviewMode ? "Detailed overview of user credentials and profile assignments." : "Please review and complete the details below."}
+              </DialogDescription>
+              {!isPreviewMode && (
+                <p className="text-[10px] text-muted-foreground leading-normal">
+                  Fields are linked to keep your hierarchy consistent.
+                </p>
+              )}
             </DialogHeader>
             <form key={editingUser ? editingUser.id : 'new'} onSubmit={handleUserSubmit} className="space-y-5">
-              
+
               {/* Section 1: Personal Information */}
               <div className="space-y-3">
                 <h4 className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Personal Information</h4>
-                
+
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Full Name *</Label>
-                    <Input name="name" defaultValue={editingUser?.name || ""} placeholder="e.g. Aarav Mehta" required className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
+                    <Input name="name" defaultValue={editingUser?.name || ""} placeholder="e.g. Aarav Mehta" required disabled={isPreviewMode} className="text-xs bg-slate-50 border-slate-200 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed" />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Employee ID *</Label>
-                    <Input 
-                      name="employee_id" 
+                    <Input
+                      name="employee_id"
                       key={generatedEmpId}
-                      defaultValue={generatedEmpId} 
-                      placeholder="EMP001" 
-                      required 
-                      className="text-xs bg-slate-50 border-slate-200 rounded-lg" 
+                      defaultValue={generatedEmpId}
+                      placeholder="EMP001"
+                      required
+                      disabled={isPreviewMode}
+                      className="text-xs bg-slate-50 border-slate-200 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
@@ -888,11 +1098,11 @@ export default function UsersRolesPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Email *</Label>
-                    <Input name="email" type="email" defaultValue={editingUser?.email || ""} placeholder="user@logicon.io" required className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
+                    <Input name="email" type="email" defaultValue={editingUser?.email || ""} placeholder="user@logicon.io" required disabled={isPreviewMode} className="text-xs bg-slate-50 border-slate-200 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed" />
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Mobile</Label>
-                    <Input name="mobile" defaultValue={editingUser?.profile?.phone_number || ""} placeholder="+91 98100 00000" className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
+                    <Input name="mobile" defaultValue={editingUser?.profile?.phone_number || ""} placeholder="+91 98100 00000" disabled={isPreviewMode} className="text-xs bg-slate-50 border-slate-200 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed" />
                   </div>
                 </div>
               </div>
@@ -904,7 +1114,7 @@ export default function UsersRolesPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Department</Label>
-                    <select name="department" defaultValue={editingUser?.profile?.department || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700">
+                    <select name="department" defaultValue={editingUser?.profile?.department || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
                       {departments.map((d: any) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
@@ -913,13 +1123,13 @@ export default function UsersRolesPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Designation *</Label>
-                    <Input name="designation" defaultValue={editingUser?.profile?.designation || ""} placeholder="Designation Name" required className="text-xs bg-slate-50 border-slate-200 rounded-lg" />
+                    <Input name="designation" defaultValue={editingUser?.profile?.designation || ""} placeholder="Designation Name" required disabled={isPreviewMode} className="text-xs bg-slate-50 border-slate-200 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed" />
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Role</Label>
-                    <select name="role" defaultValue={editingUser?.role || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700">
+                    <select name="role" defaultValue={editingUser?.role || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
                       {roles.map((r: any) => (
                         <option key={r.id} value={r.role_name}>{r.role_name}</option>
@@ -929,7 +1139,7 @@ export default function UsersRolesPage() {
                   {user?.role === 'super_admin' && (
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site / Organization</Label>
-                      <select name="site" defaultValue={editingUser?.profile?.site || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700">
+                      <select name="site" defaultValue={editingUser?.profile?.site || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                         <option value="">Select...</option>
                         {sites.map((s: any) => (
                           <option key={s.id} value={s.id}>{s.name}</option>
@@ -942,7 +1152,7 @@ export default function UsersRolesPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Reporting Manager</Label>
-                    <select name="reporting_manager" defaultValue={editingUser?.profile?.reporting_manager || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700">
+                    <select name="reporting_manager" defaultValue={editingUser?.profile?.reporting_manager || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
                       {users.filter(u => u.id !== editingUser?.id).map((u: any) => (
                         <option key={u.id} value={u.id}>{u.name}</option>
@@ -952,24 +1162,127 @@ export default function UsersRolesPage() {
                 </div>
               </div>
 
-              {/* Section 3: Security */}
+              {/* Section 3: Account Status & Security */}
               <div className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Security</h4>
+                <div className="flex items-center justify-between">
+                  <h4 className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-500 tracking-wider">Account Status & Access</h4>
+                  <span className="text-[10px] text-muted-foreground font-medium">Security Controls</span>
+                </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-550">Status</span>
-                    <Switch name="is_active" defaultChecked={editingUser ? !!editingUser.is_active : true} />
+                <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 p-3.5 flex items-center justify-between gap-4 shadow-sm">
+                  <div className="space-y-0.5 pr-2">
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">Active Account Status</p>
+                    <p className="text-[11px] text-muted-foreground leading-normal">
+                      Permit this employee to authenticate and access assigned modules
+                    </p>
                   </div>
+                  <Switch name="is_active" defaultChecked={editingUser ? !!editingUser.is_active : true} disabled={isPreviewMode} />
                 </div>
               </div>
 
               <DialogFooter className="pt-4 border-t border-slate-100 dark:border-slate-800">
                 <Button type="button" variant="ghost" onClick={() => setIsUserModalOpen(false)} className="text-xs hover:bg-slate-50 rounded-lg">
+                  {isPreviewMode ? "Close" : "Cancel"}
+                </Button>
+                {!isPreviewMode && (
+                  <Button type="submit" className="bg-blue-600 hover:bg-blue-755 text-white text-xs font-semibold rounded-lg">
+                    {saveUserMutation.isPending ? "Saving..." : "Save User"}
+                  </Button>
+                )}
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Dialog for Change Password */}
+        <Dialog open={isPasswordModalOpen} onOpenChange={setIsPasswordModalOpen}>
+          <DialogContent className="max-w-md bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl shadow-2xl">
+            <DialogHeader>
+              <DialogTitle className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <div className="h-8 w-8 rounded-lg bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center text-amber-600">
+                  <KeyRound className="h-4 w-4" />
+                </div>
+                Change Password
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground pt-1">
+                Set a secure password for <span className="font-semibold text-slate-800 dark:text-slate-200">{selectedPasswordUser?.name}</span> ({selectedPasswordUser?.email})
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={handlePasswordSubmit} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">New Password *</Label>
+                  <button
+                    type="button"
+                    onClick={generateRandomPassword}
+                    className="text-[11px] text-blue-600 hover:text-blue-700 hover:underline font-semibold"
+                  >
+                    Generate Strong Password
+                  </button>
+                </div>
+                <div className="relative">
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Enter at least 6 characters"
+                    required
+                    minLength={6}
+                    className="text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg pr-9 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                    tabIndex={-1}
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Confirm Password *</Label>
+                <Input
+                  type={showPassword ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  required
+                  minLength={6}
+                  className="text-xs bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 rounded-lg font-mono"
+                />
+              </div>
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+                <div className="space-y-0.5 pr-2">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">Email credentials to user</p>
+                  <p className="text-[11px] text-muted-foreground">Send updated credentials to {selectedPasswordUser?.email}</p>
+                </div>
+                <Switch
+                  checked={sendCredsOnPasswordChange}
+                  onCheckedChange={setSendCredsOnPasswordChange}
+                />
+              </div>
+
+              <DialogFooter className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setIsPasswordModalOpen(false)}
+                  className="text-xs hover:bg-slate-50 rounded-lg"
+                >
                   Cancel
                 </Button>
-                <Button type="submit" className="bg-blue-600 hover:bg-blue-755 text-white text-xs font-semibold rounded-lg">
-                  {saveUserMutation.isPending ? "Saving..." : "Save User"}
+                <Button
+                  type="submit"
+                  disabled={isChangingPassword}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  {isChangingPassword ? "Updating..." : "Update Password"}
                 </Button>
               </DialogFooter>
             </form>

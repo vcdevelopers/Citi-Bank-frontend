@@ -78,6 +78,7 @@ export const MODULE_ACCESS_SECTIONS: ModuleSection[] = [
     title: "Setup & Administration",
     defaultOpen: true,
     items: [
+      { key: "branding", label: "Branding", defaultChecked: true },
       { key: "workflows", label: "Approval Workflows", defaultChecked: true },
     ],
   },

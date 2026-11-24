@@ -9,6 +9,7 @@ interface SetupLayoutProps {
 
 export const SetupLayout: React.FC<SetupLayoutProps> = ({ children }) => {
   const tabs = [
+    { name: 'Branding', path: '/setup/branding' },
     { name: 'Users & Roles', path: '/setup/users-roles' },
     { name: 'Role Permissions', path: '/setup/modules-permissions' },
     { name: 'Organizations', path: '/masters/organizations' },

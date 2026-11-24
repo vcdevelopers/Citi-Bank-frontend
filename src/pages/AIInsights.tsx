@@ -345,11 +345,11 @@ export default function AIInsights() {
                           <span className="font-medium">{item.category}</span>
                           <div className="flex items-center gap-2">
                             <span className="text-sm text-muted-foreground">
-                              Current: ₹{(item.current / 1000).toFixed(0)}K
+                              Current: ₹{Number(item.current || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </span>
                             <ArrowRight className="h-4 w-4 text-muted-foreground" />
                             <span className="font-medium">
-                              ₹{(item.predicted / 1000).toFixed(0)}K
+                              ₹{Number(item.predicted || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
                             </span>
                             {item.variance > 0 && (
                               <Badge variant="secondary" className="text-warning">

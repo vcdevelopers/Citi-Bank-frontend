@@ -2,6 +2,8 @@ import { ReactNode } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSidebarCollapse } from '@/contexts/SidebarCollapseContext';
+import { cn } from '@/lib/utils';
 import { Building, MapPin, Layers } from 'lucide-react';
 import { AIAssistant } from '@/components/AIAssistant';
 
@@ -11,11 +13,12 @@ interface MainLayoutProps {
 
 export function MainLayout({ children }: MainLayoutProps) {
   const { user } = useAuth();
+  const { isCollapsed } = useSidebarCollapse();
 
   return (
     <div className="min-h-screen bg-background">
       <Sidebar />
-      <div className="lg:pl-64">
+      <div className={cn("transition-all duration-300 ease-in-out", isCollapsed ? "lg:pl-16" : "lg:pl-64")}>
         <Header />
         <main className="p-6 space-y-4">
           {user && user.profile && (user.profile.organization_name || user.profile.site_name || user.profile.department_name) && (

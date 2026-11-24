@@ -12,10 +12,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { Progress } from '@/components/ui/progress';
 import { Plus, Download, Upload, Wallet, TrendingUp, TrendingDown, AlertTriangle, Edit, Copy, Trash2, History } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, PieChart, Pie, Cell } from 'recharts';
-import { downloadFile } from '@/utils/downloadFile';
 import { toast } from 'sonner';
+import { downloadFile } from '@/utils/downloadFile';
 import { useAuth } from '@/contexts/AuthContext';
-import { DataTablePagination } from "@/components/ui/data-table-pagination";
 
 type BudgetType = 'opex' | 'capex';
 type Period = 'monthly' | 'quarterly' | 'annual';
@@ -75,24 +74,20 @@ const mapBudget = (b: any): BudgetLine => ({
 
 export default function BudgetMaster() {
   const { token, user } = useAuth();
-  const effectiveRole = (user?.role === 'cxo_citi' || user?.role === 'cxo_emb') ? 'cxo' : user?.role;
-  const role = effectiveRole;
-  const canCreateOrEdit = !!(role && ['super_admin', 'finance_manager', 'finance_executive', 'cxo'].includes(role));
+  const role = user?.role;
+  const canCreateOrEdit = !!(role && ['super_admin', 'finance_manager', 'finance_executive'].includes(role));
   const canDelete = !!(role && ['super_admin', 'finance_manager'].includes(role));
-  const canImport = !!(role && ['super_admin', 'finance_manager', 'finance_executive', 'cxo'].includes(role));
+  const canImport = !!(role && ['super_admin', 'finance_manager', 'finance_executive'].includes(role));
   const canExport = !!(role && ['super_admin', 'finance_manager', 'finance_executive', 'cxo'].includes(role));
 
-  const [exportError, setExportError] = useState<string | null>(null);
   const [rows, setRows] = useState<BudgetLine[]>([]);
   const [fy, setFy] = useState('FY 2025-26');
-  const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 10;
 
   const handleDelete = async (id: string) => {
     if (!confirm('Are you sure you want to delete this budget line?')) return;
     try {
       const token = localStorage.getItem('campusspend_token');
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/${id}/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/${id}/`, {
         method: 'DELETE',
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
@@ -119,7 +114,7 @@ export default function BudgetMaster() {
     setHistoryLoading(true);
     try {
       const token = localStorage.getItem('campusspend_token');
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/${budgetLine.id}/history/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/${budgetLine.id}/history/`, {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -150,7 +145,7 @@ export default function BudgetMaster() {
     setCategoriesError(null);
     try {
       const token = localStorage.getItem('campusspend_token');
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/item-categories/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/item-categories/`, {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -170,7 +165,7 @@ export default function BudgetMaster() {
   const fetchBudgets = async () => {
     try {
       const token = localStorage.getItem('campusspend_token');
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/`, {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       if (res.ok) {
@@ -184,21 +179,18 @@ export default function BudgetMaster() {
   };
 
   const handleExport = async () => {
-    setExportError(null);
     toast.info('Export started. Budget list is being exported to Excel.');
 
     try {
-      const activeToken = localStorage.getItem('campusspend_token') || token || '';
       await downloadFile(
-        `${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/export/?format=xlsx`,
+        `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/export/?format=xlsx`,
         `budgets_export_${Date.now()}.xlsx`,
-        activeToken
+        token || ''
       );
 
       toast.success('Budget list exported successfully.');
     } catch (err: any) {
-      toast.error('An error occurred during export.');
-      setExportError(err.message || String(err) || 'Unknown error');
+      toast.error(err.message || 'An error occurred during export.');
     }
   };
 
@@ -213,7 +205,7 @@ export default function BudgetMaster() {
 
     try {
       const token = localStorage.getItem('campusspend_token');
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/import/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/import/`, {
         method: 'POST',
         headers: token ? { 'Authorization': `Bearer ${token}` } : {},
         body: formData,
@@ -259,10 +251,6 @@ export default function BudgetMaster() {
     ),
     [rows, fy, typeFilter, towerFilter]
   );
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filtered.length]);
 
   const totals = useMemo(() => {
     const budget = filtered.reduce((s, r) => s + r.annualBudget, 0);
@@ -315,7 +303,7 @@ export default function BudgetMaster() {
       notes: r.notes || ''
     };
     try {
-      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/`, {
+      const res = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/`, {
         method: 'POST',
         headers,
         body: JSON.stringify(body)
@@ -362,11 +350,11 @@ export default function BudgetMaster() {
     };
     
     try {
-      let url = `${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/`;
+      let url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/`;
       let method = 'POST';
       
       if (editing) {
-        url = `${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/budgets/${editing.id}/`;
+        url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/budgets/${editing.id}/`;
         method = 'PATCH';
       } else {
         body.id = `BUD-${String(rows.length + 1).padStart(3, '0')}`;
@@ -394,19 +382,7 @@ export default function BudgetMaster() {
 
   return (
     <MainLayout>
-      <div className="space-y-6">
-        {exportError && (
-          <div className="p-6 bg-red-50 border border-red-500 rounded-lg text-red-900 shadow-sm">
-            <h2 className="text-xl font-bold mb-2 flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-600" />
-              Export Failed
-            </h2>
-            <pre className="whitespace-pre-wrap text-sm bg-red-100 p-4 rounded overflow-auto font-mono">
-              {exportError}
-            </pre>
-            <p className="text-sm mt-3 text-red-700">Please copy this error message and send it back so we can debug!</p>
-          </div>
-        )}
+      <div className="space-y-6 pb-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold">Budget Master & Planning</h1>
@@ -422,15 +398,6 @@ export default function BudgetMaster() {
                   id="budget-import-input"
                   onChange={handleImport}
                 />
-                <Button variant="outline" size="sm" onClick={() => {
-                  const link = document.createElement('a');
-                  link.href = '/budget_import_template.csv';
-                  link.download = 'budget_import_template.csv';
-                  link.click();
-                }}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Format Template
-                </Button>
                 <Button variant="outline" size="sm" onClick={() => document.getElementById('budget-import-input')?.click()}>
                   <Upload className="h-4 w-4 mr-2" />
                   Import Excel
@@ -451,11 +418,11 @@ export default function BudgetMaster() {
 
         {/* Filters */}
         <Card>
-          <CardContent className="pt-6 flex flex-wrap gap-3">
+          <CardContent className="p-4 flex flex-wrap items-center gap-4">
             <div className="space-y-1">
               <Label className="text-xs">Financial Year</Label>
               <Select value={fy} onValueChange={setFy}>
-                <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="FY 2025-26">FY 2025-26</SelectItem>
                   <SelectItem value="FY 2026-27">FY 2026-27</SelectItem>
@@ -465,7 +432,7 @@ export default function BudgetMaster() {
             <div className="space-y-1">
               <Label className="text-xs">Budget Type</Label>
               <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as any)}>
-                <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
                   <SelectItem value="opex">OPEX</SelectItem>
@@ -476,7 +443,7 @@ export default function BudgetMaster() {
             <div className="space-y-1">
               <Label className="text-xs">Tower</Label>
               <Select value={towerFilter} onValueChange={setTowerFilter}>
-                <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Towers</SelectItem>
                   {TOWERS.map(t => <SelectItem key={t} value={t}>{t}</SelectItem>)}
@@ -536,7 +503,7 @@ export default function BudgetMaster() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(r => {
+                    {filtered.map(r => {
                       const consumed = r.actual + r.committed;
                       const util = r.annualBudget ? Math.round((consumed / r.annualBudget) * 100) : 0;
                       const remaining = Math.max(0, r.annualBudget - consumed);
@@ -617,17 +584,6 @@ export default function BudgetMaster() {
                     })}
                   </TableBody>
                 </Table>
-                {filtered.length > PAGE_SIZE && (
-                  <div className="p-4 border-t border-slate-200 dark:border-slate-800">
-                    <DataTablePagination
-                      currentPage={currentPage}
-                      totalPages={Math.ceil(filtered.length / PAGE_SIZE)}
-                      onPageChange={setCurrentPage}
-                      onNextPage={() => setCurrentPage((p) => Math.min(Math.ceil(filtered.length / PAGE_SIZE), p + 1))}
-                      onPrevPage={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    />
-                  </div>
-                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -682,7 +638,7 @@ export default function BudgetMaster() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map(r => {
+                    {filtered.map(r => {
                       const variance = r.annualBudget - r.actual;
                       const pct = r.annualBudget ? (variance / r.annualBudget) * 100 : 0;
                       const over = variance < 0;
@@ -704,17 +660,6 @@ export default function BudgetMaster() {
                     })}
                   </TableBody>
                 </Table>
-                {filtered.length > PAGE_SIZE && (
-                  <div className="p-4 border-t border-slate-200 dark:border-slate-800">
-                    <DataTablePagination
-                      currentPage={currentPage}
-                      totalPages={Math.ceil(filtered.length / PAGE_SIZE)}
-                      onPageChange={setCurrentPage}
-                      onNextPage={() => setCurrentPage((p) => Math.min(Math.ceil(filtered.length / PAGE_SIZE), p + 1))}
-                      onPrevPage={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    />
-                  </div>
-                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -722,7 +667,7 @@ export default function BudgetMaster() {
 
         {/* Create / Edit Dialog */}
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editing ? 'Edit Budget Line' : 'New Budget Line'}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground">Please review and complete the details below.</DialogDescription>

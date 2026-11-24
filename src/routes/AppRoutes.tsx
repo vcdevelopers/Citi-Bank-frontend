@@ -25,6 +25,7 @@ import UsersRolesPage from '@/pages/setup/UsersRolesPage';
 import ModulesPermissionsPage from '@/pages/setup/ModulesPermissionsPage';
 import DocumentationConfigPage from '../pages/setup/DocumentationConfigPage';
 import { WorkflowSetupPage } from '@/pages/setup/WorkflowSetupPage';
+import BrandingPage from '@/pages/setup/BrandingPage';
 import CreateIndent from '@/pages/requisitions/CreateIndent';
 import TenderingRFQ from '@/pages/tendering/TenderingRFQ';
 import CreateOrder from '@/pages/orders/CreateOrder';
@@ -375,6 +376,15 @@ export function AppRoutes() {
             >
               <ModulesPermissionsPage />
             </PermissionRoute>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/setup/branding"
+        element={
+          <ProtectedRoute>
+            <BrandingPage />
           </ProtectedRoute>
         }
       />
