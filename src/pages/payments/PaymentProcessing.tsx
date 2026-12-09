@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { downloadFile } from '@/utils/downloadFile';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { WorkflowContainer } from '@/components/workflow/WorkflowContainer';
 import React from 'react';
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
@@ -183,6 +184,7 @@ const statusConfig = {
 
 export default function PaymentProcessing() {
   const { token, user } = useAuth();
+  const { canApprove, canCreate, canEdit } = usePermissions('procurement:payments');
   const [proposals, setProposals] = useState<PaymentProposal[]>([]);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -393,11 +395,11 @@ export default function PaymentProcessing() {
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <TabsList>
               <TabsTrigger value="proposals">Payment Proposals</TabsTrigger>
-              {user && (user.role === 'finance_manager' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role)) && (
+              {user && (canApprove || user.role === 'super_admin' || user.role === 'admin') && (
                 <TabsTrigger value="approvals">My Approvals</TabsTrigger>
               )}
               <TabsTrigger value="status">Payment Status</TabsTrigger>
-              {user && (user.role === 'finance_manager' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role)) && (
+              {user && (canApprove || user.role === 'super_admin' || user.role === 'admin') && (
                 <TabsTrigger value="matrix">Approval Matrix</TabsTrigger>
               )}
             </TabsList>
@@ -1063,10 +1065,10 @@ function CreatePaymentProposalForm({
           vendor_id: selectedVendorId,
           vendor_name: selectedVendor ? selectedVendor.name : 'Unknown Vendor',
           invoices: selectedInvoices,
-          total_amount: totalAmount,
-          gst_amount: gstAmount,
-          retention_amount: retentionAmount,
-          net_payable: netPayable,
+          total_amount: Number(totalAmount.toFixed(2)),
+          gst_amount: Number(gstAmount.toFixed(2)),
+          retention_amount: Number(retentionAmount.toFixed(2)),
+          net_payable: Number(netPayable.toFixed(2)),
           due_date: selectedInvoiceObjects.length > 0 ? (selectedInvoiceObjects[0].due_date || selectedInvoiceObjects[0].dueDate) : new Date().toISOString().split('T')[0],
           status: isDraft ? 'draft' : 'pending_approval',
           created_by: 'Priya Sharma',
@@ -1238,6 +1240,7 @@ function PaymentProposalDetailView({
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { canApprove } = usePermissions('procurement:payments');
   const [loading, setLoading] = useState(false);
 
   const formatCurrency = (val: number) => {
@@ -1471,7 +1474,7 @@ function PaymentProposalDetailView({
             </DialogContent>
           </Dialog>
         )}
-        {proposal.status === 'processing' && user && (user.role === 'finance_manager' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role)) && (
+        {proposal.status === 'processing' && user && (canApprove || user.role === 'super_admin' || user.role === 'admin') && (
           <Button onClick={() => handleUpdateStatus('paid')} disabled={loading}>
             Mark as Paid
           </Button>

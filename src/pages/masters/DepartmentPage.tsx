@@ -51,7 +51,12 @@ export default function DepartmentPage() {
     queryFn: api.getSites,
   });
 
-  const loading = isLoadingDepts || isLoadingSites || isLoadingOrgs;
+  const { data: users = [], isLoading: isLoadingUsers } = useQuery({
+    queryKey: ["users"],
+    queryFn: api.getUsers,
+  });
+
+  const loading = isLoadingDepts || isLoadingSites || isLoadingOrgs || isLoadingUsers;
 
   const [selectedOrgId, setSelectedOrgId] = useState("");
 
@@ -61,6 +66,23 @@ export default function DepartmentPage() {
     }
     return sites;
   }, [sites, user?.role, selectedOrgId]);
+
+  // Dynamically resolve users available for this specific site and organization
+  const availableUsers = useMemo(() => {
+    if (!users || !users.length) return [];
+    const targetSiteId = siteId || (user?.role !== 'super_admin' ? (user?.profile?.site_id || user?.site_id) : (siteIdFilter !== 'all' ? siteIdFilter : null));
+    const targetOrgId = (user?.role !== 'super_admin') 
+      ? (user?.profile?.organization_id || user?.organization_id)
+      : (selectedOrgId || (orgIdFilter !== 'all' ? orgIdFilter : null));
+
+    return users.filter((u: any) => {
+      const uSiteId = u.profile?.site_id || u.profile?.site || u.site_id;
+      const uOrgId = u.profile?.organization_id || u.profile?.organization || u.organization_id;
+      if (targetSiteId && uSiteId && String(uSiteId) !== String(targetSiteId)) return false;
+      if (targetOrgId && uOrgId && String(uOrgId) !== String(targetOrgId)) return false;
+      return true;
+    });
+  }, [users, siteId, user, siteIdFilter, selectedOrgId, orgIdFilter]);
 
   useEffect(() => {
     if (filteredSites.length === 1 && !siteId) {
@@ -451,7 +473,26 @@ export default function DepartmentPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Department Head</Label>
-                    <Input value={departmentHead} onChange={e => setDepartmentHead(e.target.value)} placeholder="Name of Head" className="bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800" />
+                    <select
+                      value={departmentHead}
+                      onChange={e => setDepartmentHead(e.target.value)}
+                      className="w-full h-9 rounded-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs px-3 py-1 font-medium text-slate-800 dark:text-slate-200 outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Select Department Head...</option>
+                      {departmentHead && !availableUsers.some((u: any) => u.name === departmentHead) && (
+                        <option value={departmentHead}>{departmentHead} (Current)</option>
+                      )}
+                      {availableUsers.map((u: any) => (
+                        <option key={u.id} value={u.name}>
+                          {u.name} ({u.email}){u.profile?.designation ? ` • ${u.profile.designation}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {availableUsers.length === 0 && (
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        No active users found for this site.
+                      </p>
+                    )}
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Cost Center Code</Label>

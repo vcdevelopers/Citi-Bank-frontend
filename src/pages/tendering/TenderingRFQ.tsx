@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { api } from '@/api/client';
 import { toast } from '@/hooks/use-toast';
 import { MainLayout } from '@/components/layout/MainLayout';
@@ -15,8 +15,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Progress } from '@/components/ui/progress';
 import { Checkbox } from '@/components/ui/checkbox';
-import { 
-  Search, Filter, Plus, FileText, Clock, CheckCircle, XCircle, 
+import {
+  Search, Filter, Plus, FileText, Clock, CheckCircle, XCircle,
   Send, Eye, Calendar, Building2, Users, Award, TrendingUp,
   Upload, Download, Star, BarChart3, Scale, ThumbsUp, ThumbsDown
 } from 'lucide-react';
@@ -99,7 +99,7 @@ const getReviewTitle = (rfq: RFQ, currentUserRole?: string) => {
   if (['published', 'draft'].includes(rfq.status)) {
     return `${rfq.title} - ${rfq.id}`;
   }
-  
+
   const role = currentUserRole || '';
   if (role === 'procurement_manager' && rfq.status === 'PROCUREMENT_MANAGER_REVIEW') {
     return 'Procurement Manager Review';
@@ -119,7 +119,7 @@ const getReviewTitle = (rfq: RFQ, currentUserRole?: string) => {
   if (['cxo', 'cxo_citi', 'cxo_emb'].includes(role) && (rfq.status === 'DUAL_CXO_REVIEW' || rfq.status === 'WAITING_FOR_DUAL_CXO_APPROVAL')) {
     return 'CXO Citi & EMB Review';
   }
-  
+
   if (rfq.status === 'PROCUREMENT_MANAGER_REVIEW') return 'Procurement Manager Review';
   if (rfq.status === 'FACILITY_MANAGER_REVIEW') return 'Facility Manager Review';
   if (rfq.status === 'PROJECT_HEAD_REVIEW') return 'Project Head Review';
@@ -129,13 +129,13 @@ const getReviewTitle = (rfq: RFQ, currentUserRole?: string) => {
   }
   if (rfq.status === 'WAITING_FOR_CXO_EMB') return 'CXO EMB Review';
   if (rfq.status === 'WAITING_FOR_CXO_CITI') return 'CXO Citi Review';
-  
+
   return `${rfq.title} - ${rfq.id}`;
 };
 
 export default function TenderingRFQ() {
   const { token, user } = useAuth();
-  const { canCreate } = usePermissions('procurement:rfqs');
+  const { canCreate, canEdit, canApprove } = usePermissions('procurement:rfqs');
   const [searchParams, setSearchParams] = useSearchParams();
   const convertIndentId = searchParams.get('convert_indent');
   const [rfqs, setRFQs] = useState<RFQ[]>([]);
@@ -174,11 +174,11 @@ export default function TenderingRFQ() {
       const res = await api.get('rfqs/');
       if (res) {
         const data = Array.isArray(res) ? res : (res.results ?? []);
-        
+
         // Merge RFQ with database Quotations
         const mapped = data.map((r: any) => {
           const rfqQuotes = fetchedQuotes.filter((q: any) => q.rfq_id === r.id);
-          
+
           const invitedIds = new Set<string>();
           const invitedNames = new Set<string>();
 
@@ -189,11 +189,11 @@ export default function TenderingRFQ() {
             const vName = v.vendor_name ?? v.vendorName ?? '';
             if (vName) invitedNames.add(vName.trim().toLowerCase());
 
-            const matchingQuote = rfqQuotes.find((q: any) => 
+            const matchingQuote = rfqQuotes.find((q: any) =>
               (q.vendor_id && String(q.vendor_id) === String(vId)) ||
               (q.vendor_name && vName && q.vendor_name.trim().toLowerCase() === vName.trim().toLowerCase())
             );
-            
+
             return {
               vendorId: vId,
               vendorName: vName,
@@ -262,6 +262,10 @@ export default function TenderingRFQ() {
             linkedPR: r.linked_pr ?? '',
             estimatedValue: typeof r.estimated_value === 'string' ? parseFloat(r.estimated_value) : (r.estimated_value ?? 0),
             bidDueDate: r.bid_due_date,
+            bidding_type: r.bidding_type ?? 'standard',
+            reserve_price: r.reserve_price ?? null,
+            tender_end_time: r.tender_end_time ?? null,
+            auction_end_time: r.auction_end_time ?? null,
             status: r.status,
             vendors: [...invited, ...extraVendors],
             createdBy: r.created_by ?? '',
@@ -271,12 +275,12 @@ export default function TenderingRFQ() {
             recommendationComments: r.recommendation_comments ?? '',
           };
         });
-        
+
         // If user is vendor, filter to RFQs they are invited to
         if (user?.role === 'vendor') {
-          const filteredForVendor = mapped.filter((rfq: any) => 
-            rfq.vendors.some((v: any) => 
-              v.vendorId === user.id || 
+          const filteredForVendor = mapped.filter((rfq: any) =>
+            rfq.vendors.some((v: any) =>
+              v.vendorId === user.id ||
               v.vendorName.toLowerCase() === user.name.toLowerCase() ||
               (user.email && (v.vendorId === user.email || v.email === user.email)) ||
               (user.email === 'ayush27shaw@gmail.com' && (v.vendorId === 'V1781503444008' || v.vendorName.toLowerCase() === 'demo vendor services'))
@@ -326,8 +330,8 @@ export default function TenderingRFQ() {
 
   const filteredRFQs = rfqs.filter(rfq => {
     const matchesSearch = rfq.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          rfq.id.toLowerCase().includes(searchTerm.toLowerCase());
-                          
+      rfq.id.toLowerCase().includes(searchTerm.toLowerCase());
+
     let matchesStatus = true;
     if (statusFilter !== 'all') {
       if (statusFilter === 'awarded') {
@@ -385,15 +389,15 @@ export default function TenderingRFQ() {
                 <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
                     <DialogTitle>Create New RFQ</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">Manage create new rfq details and actions here.</DialogDescription>
+                    <DialogDescription className="text-sm text-muted-foreground">Manage create new rfq details and actions here.</DialogDescription>
                   </DialogHeader>
-                  <CreateRFQForm 
+                  <CreateRFQForm
                     initialIndentId={convertIndentId || undefined}
-                    onClose={() => { 
-                      setIsCreateOpen(false); 
+                    onClose={() => {
+                      setIsCreateOpen(false);
                       setSearchParams({});
-                      fetchData(); 
-                    }} 
+                      fetchData();
+                    }}
                   />
                 </DialogContent>
               </Dialog>
@@ -466,7 +470,7 @@ export default function TenderingRFQ() {
               {user?.role !== 'vendor' && <TabsTrigger value="comparison">Bid Comparison</TabsTrigger>}
               <TabsTrigger value="awarded">Awarded</TabsTrigger>
             </TabsList>
-            
+
             <div className="flex items-center gap-2">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -504,8 +508,8 @@ export default function TenderingRFQ() {
           </TabsContent>
 
           <TabsContent value="active">
-            <RFQTable 
-              rfqs={filteredRFQs.filter(r => ['published', 'bidding_open', 'bidding_closed', 'quotation_received', 'procurement_executive_review', 'procurement_manager_review', 'facility_manager_review', 'project_head_review', 'cxo_citi_review', 'cxo_emb_review', 'WAITING_FOR_DUAL_CXO_APPROVAL', 'dual_cxo_approved'].includes(r.status))} 
+            <RFQTable
+              rfqs={filteredRFQs.filter(r => ['published', 'bidding_open', 'bidding_closed', 'quotation_received', 'procurement_executive_review', 'procurement_manager_review', 'facility_manager_review', 'project_head_review', 'cxo_citi_review', 'cxo_emb_review', 'WAITING_FOR_DUAL_CXO_APPROVAL', 'dual_cxo_approved'].includes(r.status))}
               onSelectRFQ={setSelectedRFQ}
             />
           </TabsContent>
@@ -517,8 +521,8 @@ export default function TenderingRFQ() {
           )}
 
           <TabsContent value="awarded">
-            <RFQTable 
-              rfqs={filteredRFQs.filter(r => ['awarded', 'po_ready', 'po_created', 'APPROVED_BY_BOTH_CXOS', 'AWARD_READY'].includes(r.status))} 
+            <RFQTable
+              rfqs={filteredRFQs.filter(r => ['awarded', 'po_ready', 'po_created', 'APPROVED_BY_BOTH_CXOS', 'AWARD_READY'].includes(r.status))}
               onSelectRFQ={setSelectedRFQ}
               isAwardedTable={true}
             />
@@ -543,7 +547,7 @@ export default function TenderingRFQ() {
                     {statusConfig[selectedRFQ.status]?.label || selectedRFQ.status}
                   </Badge>
                 </DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">Please review and complete the details below.</DialogDescription>
+                <DialogDescription className="text-sm text-muted-foreground">Please review and complete the details below.</DialogDescription>
               </DialogHeader>
               <RFQDetailView rfq={selectedRFQ} onActionComplete={() => { setSelectedRFQ(null); fetchData(); }} />
             </DialogContent>
@@ -605,13 +609,13 @@ function RFQTable({ rfqs, onSelectRFQ, isAwardedTable }: { rfqs: RFQ[]; onSelect
                 const StatusIcon = statusInfo.icon;
                 const quotesReceived = rfq.vendors.filter(v => v.submitted).length;
 
-                const winningVendor = rfq.vendors.find(v => 
+                const winningVendor = rfq.vendors.find(v =>
                   (rfq.recommendedQuotationId && String(v.quotationId) === String(rfq.recommendedQuotationId)) ||
                   (rfq.recommendedVendorId && String(v.vendorId) === String(rfq.recommendedVendorId))
                 );
                 const vendorName = winningVendor?.vendorName || rfq.recommendedVendorId || 'N/A';
                 const quoteAmount = winningVendor?.quoteAmount ? `₹${winningVendor.quoteAmount.toLocaleString('en-IN')}` : 'N/A';
-                
+
                 return (
                   <TableRow key={rfq.id}>
                     <TableCell className="font-mono text-sm">{rfq.id}</TableCell>
@@ -788,6 +792,7 @@ function BidComparisonView({ rfqs, onSelectRFQ }: { rfqs: RFQ[]; onSelectRFQ: (r
 }
 function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: () => void }) {
   const { token, user } = useAuth();
+  const { canCreate, canEdit, canApprove } = usePermissions('procurement:rfqs');
   const { timeline, fetchTimeline, actionWorkflowStep } = useWorkflow();
   const [approvalComments, setApprovalComments] = useState('');
   const [justification, setJustification] = useState('');
@@ -798,10 +803,10 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
 
   // Live Auction State
   const [liveAuction, setLiveAuction] = useState<any>(null);
-  
+
   useEffect(() => {
     let interval: any;
-    if (rfq && ['published', 'bidding_open', 'bidding', 'PROCUREMENT_MANAGER_REVIEW'].includes(rfq.status) && (rfq.bidding_type === 'reverse_auction' || rfq.bidding_type === 'upward_auction')) {
+    if (rfq && (rfq.bidding_type === 'reverse_auction' || rfq.bidding_type === 'upward_auction')) {
       const fetchLiveBids = async () => {
         try {
           const v = rfq.vendors.find((vd: any) => vd.vendorName?.toLowerCase() === user?.name?.toLowerCase() || vd.vendor_name?.toLowerCase() === user?.name?.toLowerCase() || (user?.email && user.email === 'ayush27shaw@gmail.com'));
@@ -813,7 +818,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
             const data = await res.json();
             setLiveAuction(data);
           }
-        } catch(e) {}
+        } catch (e) { }
       };
       fetchLiveBids();
       interval = setInterval(fetchLiveBids, 5000);
@@ -840,7 +845,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
   useEffect(() => {
     setDecision('Approve & Forward');
   }, [user?.role, rfq.id]);
-  
+
   // Publish RFQ States
   const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
   const [bidDueDate, setBidDueDate] = useState(rfq.bidDueDate || '');
@@ -867,8 +872,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
 
   const activeCategoryVendors = (() => {
     const demo = dbVendors.find(v => v.id === 'V1781503444008' || v.email === 'ayush27shaw@gmail.com');
-    const filtered = dbVendors.filter(v => 
-      v.status === 'active' && 
+    const filtered = dbVendors.filter(v =>
+      v.status === 'active' &&
       v.id !== 'V1781503444008' &&
       v.email !== 'ayush27shaw@gmail.com' &&
       (v.is_universal_vendor || v.isUniversalVendor || !rfq.category || v.category.toLowerCase() === rfq.category.toLowerCase())
@@ -897,25 +902,40 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
   const [warranty, setWarranty] = useState('');
   const [remarks, setRemarks] = useState('');
   const [submittingQuote, setSubmittingQuote] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   // Finalize Award States
   const [selectedQuoteId, setSelectedQuoteId] = useState(rfq.recommendedQuotationId || '');
   const [awardSummary, setAwardSummary] = useState(rfq.recommendationComments || '');
   const [finalizingAward, setFinalizingAward] = useState(false);
+  const [recordingVendor, setRecordingVendor] = useState<any | null>(null);
 
-  // Resolve vendor details
-  const currentVendorRecord = dbVendors.find(v => v.email === user?.email);
+  // Resolve vendor details with case-insensitive and user_id fallback
+  const currentVendorRecord = dbVendors.find(v =>
+    (v.email && user?.email && v.email.trim().toLowerCase() === user.email.trim().toLowerCase()) ||
+    (v.user_id && user?.id && String(v.user_id) === String(user.id)) ||
+    (v.id && user?.id && String(v.id) === String(user.id))
+  );
   const resolvedVendorId = currentVendorRecord?.id || (user?.email === 'ayush27shaw@gmail.com' ? 'V1781503444008' : user?.id || 'V-GENERIC');
   const resolvedVendorName = currentVendorRecord?.name || (user?.email === 'ayush27shaw@gmail.com' ? 'Demo Vendor Services' : user?.name || 'Vendor');
 
-  const userVendorQuote = rfq.vendors.find(v => 
-    v.vendorId === user?.id || 
-    v.vendorId === resolvedVendorId || 
-    v.vendorName.toLowerCase() === user?.name.toLowerCase() ||
-    v.vendorName.toLowerCase() === resolvedVendorName.toLowerCase()
+  const userVendorQuote = rfq.vendors.find(v =>
+    String(v.vendorId) === String(user?.id) ||
+    String(v.vendorId) === String(resolvedVendorId) ||
+    (v.vendorName && user?.name && v.vendorName.trim().toLowerCase() === user.name.trim().toLowerCase()) ||
+    (v.vendorName && resolvedVendorName && v.vendorName.trim().toLowerCase() === resolvedVendorName.trim().toLowerCase())
   );
 
-  const handleQuoteSubmit = async () => {
+  const handleOpenRecordQuote = (v: any) => {
+    setRecordingVendor(v);
+    setBaseCost('');
+    setTaxPercent('18');
+    setDeliveryTimeline('7');
+    setWarranty('1 Year Standard');
+    setRemarks('');
+  };
+
+  const handleCustomQuoteSubmit = async (targetVendor: any) => {
     if (!baseCost || !deliveryTimeline) {
       toast({ title: 'Validation Error', description: 'Please fill all required fields.', variant: 'destructive' });
       return;
@@ -927,6 +947,63 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       const base = parseFloat(baseCost);
       const tax = base * (parseFloat(taxPercent) / 100);
       const total = base + tax;
+
+      const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/quotations/`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          id: `QTE-${Date.now()}`,
+          rfq_id: rfq.id,
+          vendor_id: targetVendor.vendorId || targetVendor.id,
+          vendor_name: targetVendor.vendorName || targetVendor.name,
+          base_cost: base,
+          tax_breakdown: { gst: tax },
+          total_cost: total,
+          delivery_timeline: `${deliveryTimeline} days`,
+          warranty: warranty || '1 Year Standard',
+          vendor_rating: targetVendor.vendorRating || targetVendor.sla_rating || 5.0,
+          remarks
+        })
+      });
+
+      if (res.ok) {
+        toast({ title: 'Quotation Recorded', description: `Quotation for ${targetVendor.vendorName || targetVendor.name} recorded successfully.` });
+        setRecordingVendor(null);
+        onActionComplete();
+      } else {
+        const err = await res.json();
+        const errMsg = err.error?.message || err.message || err.detail || (typeof err.error === 'string' ? err.error : 'Failed to submit quote');
+        throw new Error(errMsg);
+      }
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    } finally {
+      setSubmittingQuote(false);
+    }
+  };
+
+  const handleQuoteSubmit = async () => {
+    setQuoteError(null);
+    if (!baseCost || !deliveryTimeline) {
+      toast({ title: 'Validation Error', description: 'Please fill all required fields.', variant: 'destructive' });
+      return;
+    }
+
+    const base = parseFloat(baseCost);
+    const tax = base * (parseFloat(taxPercent) / 100);
+    const total = base + tax;
+
+    if (rfq.bidding_type === 'minimum_bid' && rfq.reserve_price && total > Number(rfq.reserve_price)) {
+      setQuoteError(`Your total bid (₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}) exceeds the reserve price of ₹${Number(rfq.reserve_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}. Please enter a lower amount.`);
+      return;
+    }
+
+    setSubmittingQuote(true);
+    try {
+      const token = localStorage.getItem('campusspend_token');
 
       const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/quotations/`, {
         method: 'POST',
@@ -954,7 +1031,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
         onActionComplete();
       } else {
         const err = await res.json();
-        throw new Error(err.detail || err.error || 'Failed to submit quote');
+        const errMsg = err.error?.message || err.message || err.detail || (typeof err.error === 'string' ? err.error : 'Failed to submit quote');
+        throw new Error(errMsg);
       }
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
@@ -1068,7 +1146,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       toast({ title: 'Validation Error', description: 'Justification is required.', variant: 'destructive' });
       return;
     }
-    if (user?.role === 'procurement_manager' && !selectedQuoteId) {
+    const needsVendorSelection = !rfq.recommendedVendorId && sortedSubmittedQuotes.length > 0;
+    if (needsVendorSelection && !selectedQuoteId) {
       toast({ title: 'Validation Error', description: 'Please select a recommended vendor.', variant: 'destructive' });
       return;
     }
@@ -1079,7 +1158,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       if (chosenDecision === 'Reject') mappedAction = 'reject';
       if (chosenDecision === 'Send Back') mappedAction = 'send_back';
 
-      if (user?.role === 'procurement_manager' && selectedQuoteId) {
+      if (selectedQuoteId && (!rfq.recommendedVendorId || user?.permissions?.['procurement:rfqs']?.edit === true || user?.role === 'super_admin')) {
         const token = localStorage.getItem('campusspend_token');
         const finalizeRes = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/rfqs/${rfq.id}/finalize-award/`, {
           method: 'POST',
@@ -1101,7 +1180,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       const recWinnerObj = rfq.vendors.find(v => v.quotationId === selectedQuoteId || v.vendorId === selectedQuoteId);
       const recName = recWinnerObj ? recWinnerObj.vendorName : '';
 
-      const pendingStep = timeline?.steps?.find(s => 
+      const pendingStep = timeline?.steps?.find(s =>
         s.status === 'pending' && s.assigned_role_name === user?.role
       );
       if (!pendingStep) {
@@ -1109,14 +1188,14 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       }
 
       await actionWorkflowStep(
-        pendingStep.id, 
-        mappedAction, 
+        pendingStep.id,
+        mappedAction,
         approvalComments,
         justification,
         recName || undefined,
         chosenDecision
       );
-      
+
       toast({ title: 'Success', description: `Decision '${chosenDecision}' submitted successfully.` });
       onActionComplete();
     } catch (err: any) {
@@ -1139,7 +1218,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
     const technicalAdvantages: string[] = [];
 
     const rankIndex = sortedSubmittedQuotes.findIndex(q => q.vendorId === vendor.vendorId);
-    
+
     if (rankIndex === 0) {
       pros.push("Lowest Quotation Bidder (L1)");
       commercialAdvantages.push("Highest cost saving compared to all participants");
@@ -1212,8 +1291,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
       {/* PDF Reports */}
       <div className="flex flex-wrap gap-2 p-3 bg-muted/30 rounded-lg border items-center">
         <span className="text-xs font-bold text-muted-foreground mr-2">Download Reports:</span>
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           size="sm"
           onClick={async () => {
             try {
@@ -1230,8 +1309,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
         >
           Download Evaluation PDF
         </Button>
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           size="sm"
           onClick={async () => {
             try {
@@ -1248,8 +1327,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
         >
           Download Recommendation PDF
         </Button>
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           size="sm"
           onClick={async () => {
             try {
@@ -1283,153 +1362,162 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
           {user?.role !== 'vendor' && (
             <>
               <Card>
-              <CardHeader>
-                <CardTitle>Vendor Comparison Matrix</CardTitle>
-              <CardDescription>Comparison of all received quotation details. Automatically ranked by price.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Rank</TableHead>
-                    <TableHead>Vendor</TableHead>
-                    <TableHead>Quote Amount</TableHead>
-                    <TableHead>Delivery Timeline</TableHead>
-                    <TableHead>Warranty</TableHead>
-                    <TableHead>Technical Score</TableHead>
-                    <TableHead>Commercial Score</TableHead>
-                    <TableHead>Overall Score</TableHead>
-                    <TableHead>Compliance Status</TableHead>
-                    <TableHead>Conditions / Remarks</TableHead>
-                    {['procurement_executive', 'super_admin'].includes(user?.role || '') && <TableHead>Action</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rfq.vendors.map(vendor => {
-                    const submittedIndex = sortedSubmittedQuotes.findIndex(q => q.vendorId === vendor.vendorId);
-                    const isL1 = submittedIndex === 0;
-                    
-                    return (
-                      <TableRow key={vendor.vendorId} className={isL1 ? 'bg-emerald-500/5' : ''}>
-                        <TableCell>
-                          {vendor.submitted ? (
-                            <Badge variant={isL1 ? 'default' : 'secondary'} className="font-bold">
-                              L{submittedIndex + 1}
-                            </Badge>
-                          ) : (
-                            <Badge variant="outline">Pending</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="font-medium">{vendor.vendorName}</TableCell>
-                        <TableCell>
-                          {vendor.submitted ? `₹${vendor.quoteAmount.toLocaleString('en-IN')}` : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? `${vendor.deliveryDays} Days` : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? (vendor.warranty || 'None') : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? `${vendor.technicalScore}%` : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? `${vendor.commercialScore}%` : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? (
-                            <Badge variant="outline" className="font-bold">{vendor.overallScore}%</Badge>
-                          ) : '-'}
-                        </TableCell>
-                        <TableCell>
-                          {vendor.submitted ? (
-                            <Badge variant={vendor.complianceStatus === 'Compliant' ? 'default' : 'destructive'}>
-                              {vendor.complianceStatus}
-                            </Badge>
-                          ) : '-'}
-                        </TableCell>
-                        <TableCell className="max-w-[200px] whitespace-pre-wrap break-words" title={vendor.remarks || vendor.deviations || 'None'}>
-                          {vendor.submitted ? (vendor.remarks || vendor.deviations || 'None') : '-'}
-                        </TableCell>
-                        {['procurement_executive', 'super_admin'].includes(user?.role || '') && (
-                          <TableCell>
-                            {vendor.submitted && (
-                              <Button 
-                                size="sm" 
-                                variant="outline"
-                                onClick={() => {
-                                  setEditingQuoteId(vendor.quotationId || null);
-                                  setEditTechScore(vendor.technicalScore);
-                                  setEditCommScore(vendor.commercialScore);
-                                  setEditCompliance(vendor.complianceStatus || 'Compliant');
-                                }}
-                              >
-                                Evaluate
-                              </Button>
-                            )}
-                          </TableCell>
-                        )}
+                <CardHeader>
+                  <CardTitle>Vendor Comparison Matrix</CardTitle>
+                  <CardDescription>Comparison of all received quotation details. Automatically ranked by price.</CardDescription>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Rank</TableHead>
+                        <TableHead>Vendor</TableHead>
+                        <TableHead>Quote Amount</TableHead>
+                        <TableHead>Delivery Timeline</TableHead>
+                        <TableHead>Warranty</TableHead>
+                        <TableHead>Technical Score</TableHead>
+                        <TableHead>Commercial Score</TableHead>
+                        <TableHead>Overall Score</TableHead>
+                        <TableHead>Compliance Status</TableHead>
+                        <TableHead>Conditions / Remarks</TableHead>
+                        {(canEdit || canCreate || user?.role === 'super_admin' || user?.role === 'admin') && <TableHead>Action</TableHead>}
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                    </TableHeader>
+                    <TableBody>
+                      {rfq.vendors.map(vendor => {
+                        const submittedIndex = sortedSubmittedQuotes.findIndex(q => q.vendorId === vendor.vendorId);
+                        const isL1 = submittedIndex === 0;
 
-          {/* Edit Score Dialog */}
-          {editingQuoteId && (
-            <Dialog open={!!editingQuoteId} onOpenChange={() => setEditingQuoteId(null)}>
-              <DialogContent className="max-w-md">
-                <DialogHeader>
-                  <DialogTitle>Evaluate Quotation Score</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground">Manage evaluate quotation score details and actions here.</DialogDescription>
-                </DialogHeader>
-                <div className="space-y-4 py-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="editTech">Technical Score (0 - 100) *</Label>
-                    <Input 
-                      id="editTech"
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={editTechScore}
-                      onChange={(e) => setEditTechScore(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="editComm">Commercial Score (0 - 100) *</Label>
-                    <Input 
-                      id="editComm"
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={editCommScore}
-                      onChange={(e) => setEditCommScore(Number(e.target.value))}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="editCompl">Compliance Status *</Label>
-                    <Select value={editCompliance} onValueChange={setEditCompliance}>
-                      <SelectTrigger id="editCompl">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Compliant">Compliant</SelectItem>
-                        <SelectItem value="Non-Compliant">Non-Compliant</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setEditingQuoteId(null)}>Cancel</Button>
-                  <Button onClick={handleSaveEvaluation} disabled={savingEvaluation}>
-                    {savingEvaluation ? 'Saving...' : 'Save Evaluation'}
-                  </Button>
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
+                        return (
+                          <TableRow key={vendor.vendorId} className={isL1 ? 'bg-emerald-500/5' : ''}>
+                            <TableCell>
+                              {vendor.submitted ? (
+                                <Badge variant={isL1 ? 'default' : 'secondary'} className="font-bold">
+                                  L{submittedIndex + 1}
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline">Pending</Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="font-medium">{vendor.vendorName}</TableCell>
+                            <TableCell>
+                              {vendor.submitted ? `₹${vendor.quoteAmount.toLocaleString('en-IN')}` : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? `${vendor.deliveryDays} Days` : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? (vendor.warranty || 'None') : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? `${vendor.technicalScore}%` : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? `${vendor.commercialScore}%` : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? (
+                                <Badge variant="outline" className="font-bold">{vendor.overallScore}%</Badge>
+                              ) : '-'}
+                            </TableCell>
+                            <TableCell>
+                              {vendor.submitted ? (
+                                <Badge variant={vendor.complianceStatus === 'Compliant' ? 'default' : 'destructive'}>
+                                  {vendor.complianceStatus}
+                                </Badge>
+                              ) : '-'}
+                            </TableCell>
+                            <TableCell className="max-w-[200px] whitespace-pre-wrap break-words" title={vendor.remarks || vendor.deviations || 'None'}>
+                              {vendor.submitted ? (vendor.remarks || vendor.deviations || 'None') : '-'}
+                            </TableCell>
+                            {(canEdit || canCreate || user?.role === 'super_admin' || user?.role === 'admin') && (
+                              <TableCell>
+                                {vendor.submitted ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setEditingQuoteId(vendor.quotationId || null);
+                                      setEditTechScore(vendor.technicalScore);
+                                      setEditCommScore(vendor.commercialScore);
+                                      setEditCompliance(vendor.complianceStatus || 'Compliant');
+                                    }}
+                                  >
+                                    Evaluate
+                                  </Button>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300 border-blue-200 dark:border-blue-800 text-xs font-semibold gap-1"
+                                    onClick={() => handleOpenRecordQuote(vendor)}
+                                  >
+                                    <Plus className="h-3 w-3" /> Submit Quote
+                                  </Button>
+                                )}
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+
+              {/* Edit Score Dialog */}
+              {editingQuoteId && (
+                <Dialog open={!!editingQuoteId} onOpenChange={() => setEditingQuoteId(null)}>
+                  <DialogContent className="max-w-md">
+                    <DialogHeader>
+                      <DialogTitle>Evaluate Quotation Score</DialogTitle>
+                      <DialogDescription className="text-sm text-muted-foreground">Manage evaluate quotation score details and actions here.</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="editTech">Technical Score (0 - 100) *</Label>
+                        <Input
+                          id="editTech"
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={editTechScore}
+                          onChange={(e) => setEditTechScore(Number(e.target.value))}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="editComm">Commercial Score (0 - 100) *</Label>
+                        <Input
+                          id="editComm"
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={editCommScore}
+                          onChange={(e) => setEditCommScore(Number(e.target.value))}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="editCompl">Compliance Status *</Label>
+                        <Select value={editCompliance} onValueChange={setEditCompliance}>
+                          <SelectTrigger id="editCompl">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Compliant">Compliant</SelectItem>
+                            <SelectItem value="Non-Compliant">Non-Compliant</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" onClick={() => setEditingQuoteId(null)}>Cancel</Button>
+                      <Button onClick={handleSaveEvaluation} disabled={savingEvaluation}>
+                        {savingEvaluation ? 'Saving...' : 'Save Evaluation'}
+                      </Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              )}
             </>
           )}
 
@@ -1439,26 +1527,18 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
               <CardHeader>
                 <CardTitle>Your Quotation Details</CardTitle>
                 <CardDescription>Submit or view details of your quotation response for this tender</CardDescription>
-                
-                {liveAuction && (
+
+                {['reverse_auction', 'upward_auction'].includes(rfq.bidding_type) && (
                   <div className="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
                     <h3 className="font-bold flex items-center text-blue-800 dark:text-blue-300 gap-2 mb-2">
                       <div className="h-2 w-2 bg-red-500 rounded-full animate-pulse" />
                       Live {rfq.bidding_type === 'reverse_auction' ? 'Reverse' : 'Upward'} Auction
                     </h3>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-white dark:bg-slate-800 p-3 rounded-md shadow-sm">
-                        <p className="text-xs text-muted-foreground uppercase font-semibold">Your Current Rank</p>
-                        <p className="text-2xl font-bold text-foreground">
-                          {liveAuction.user_rank ? `#${liveAuction.user_rank}` : 'Not Ranked'}
-                        </p>
-                      </div>
-                      <div className="bg-white dark:bg-slate-800 p-3 rounded-md shadow-sm">
-                        <p className="text-xs text-muted-foreground uppercase font-semibold">Current {rfq.bidding_type === 'reverse_auction' ? 'Lowest' : 'Highest'} Bid</p>
-                        <p className="text-2xl font-bold text-emerald-600">
-                          {liveAuction.current_best ? `₹${liveAuction.current_best.toLocaleString('en-IN')}` : 'No Bids Yet'}
-                        </p>
-                      </div>
+                    <div className="bg-white dark:bg-slate-800 p-3 rounded-md shadow-sm">
+                      <p className="text-xs text-muted-foreground uppercase font-semibold">Your Current Rank</p>
+                      <p className="text-2xl font-bold text-primary">
+                        {liveAuction?.user_rank_label || (liveAuction?.user_rank ? `L${liveAuction.user_rank}` : 'Not Ranked')}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -1501,14 +1581,29 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                         </p>
                       </div>
                     )}
+                    {rfq.bidding_type === 'minimum_bid' && rfq.reserve_price && (
+                      <div className="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg text-amber-800 dark:text-amber-300 text-sm font-medium">
+                        Maximum Allowed Bid (Reserve Price): <span className="font-bold">₹{Number(rfq.reserve_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>. Bids above this amount will not be accepted.
+                      </div>
+                    )}
+                    {(() => {
+                      const liveTotal = (parseFloat(baseCost) || 0) * (1 + (parseFloat(taxPercent) || 0) / 100);
+                      const exceedsReserve = rfq.bidding_type === 'minimum_bid' && rfq.reserve_price && liveTotal > Number(rfq.reserve_price);
+                      const inlineMsg = quoteError || (exceedsReserve ? `Your total bid (₹${liveTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}) exceeds the reserve price of ₹${Number(rfq.reserve_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}. Please lower your bid.` : null);
+                      return inlineMsg ? (
+                        <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-lg text-rose-700 dark:text-rose-300 text-sm font-medium">
+                          {inlineMsg}
+                        </div>
+                      ) : null;
+                    })()}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label>Base Cost (₹) *</Label>
-                        <Input 
-                          type="number" 
-                          placeholder="Enter base quote cost" 
-                          value={baseCost} 
-                          onChange={(e) => setBaseCost(e.target.value)} 
+                        <Input
+                          type="number"
+                          placeholder="Enter base quote cost"
+                          value={baseCost}
+                          onChange={(e) => setBaseCost(e.target.value)}
                         />
                       </div>
                       <div className="space-y-2">
@@ -1528,38 +1623,51 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                       </div>
                       <div className="space-y-2">
                         <Label>Delivery Days *</Label>
-                        <Input 
-                          type="number" 
-                          placeholder="e.g. 7" 
-                          value={deliveryTimeline} 
-                          onChange={(e) => setDeliveryTimeline(e.target.value)} 
+                        <Input
+                          type="number"
+                          placeholder="e.g. 7"
+                          value={deliveryTimeline}
+                          onChange={(e) => setDeliveryTimeline(e.target.value)}
                         />
                       </div>
                       <div className="space-y-2">
                         <Label>Warranty Description</Label>
-                        <Input 
-                          placeholder="e.g. 1 year comprehensive" 
-                          value={warranty} 
-                          onChange={(e) => setWarranty(e.target.value)} 
+                        <Input
+                          placeholder="e.g. 1 year comprehensive"
+                          value={warranty}
+                          onChange={(e) => setWarranty(e.target.value)}
                         />
                       </div>
                     </div>
                     <div className="space-y-2">
                       <Label>Terms & Conditions / Remarks</Label>
-                      <Textarea 
-                        placeholder="Enter remarks, deviations or payment terms..." 
-                        value={remarks} 
+                      <Textarea
+                        placeholder="Enter remarks, deviations or payment terms..."
+                        value={remarks}
                         onChange={(e) => setRemarks(e.target.value)}
                         rows={3}
                       />
                     </div>
-                    <Button 
-                      onClick={handleQuoteSubmit} 
-                      disabled={submittingQuote} 
-                      className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold"
-                    >
-                      {submittingQuote ? 'Submitting Bid...' : (userVendorQuote?.submitted ? 'Submit Revised Quote' : 'Submit Official Quote')}
-                    </Button>
+                    {(() => {
+                      const deadlineStr = ['reverse_auction', 'upward_auction'].includes(rfq.bidding_type) ? (rfq as any).auction_end_time : ((rfq as any).tender_end_time || (rfq as any).auction_end_time);
+                      const isExpired = deadlineStr ? new Date() > new Date(deadlineStr) : false;
+                      return (
+                        <>
+                          {isExpired && (
+                            <div className="p-3 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-lg text-rose-700 dark:text-rose-300 text-sm font-medium">
+                              The submission deadline ({new Date(deadlineStr).toLocaleString()}) has passed. Bidding is closed.
+                            </div>
+                          )}
+                          <Button
+                            onClick={handleQuoteSubmit}
+                            disabled={submittingQuote || isExpired}
+                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold"
+                          >
+                            {isExpired ? 'Bidding Closed' : submittingQuote ? 'Submitting Bid...' : (userVendorQuote?.submitted ? 'Submit Revised Quote' : 'Submit Official Quote')}
+                          </Button>
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
               </CardContent>
@@ -1574,10 +1682,10 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                 const pendingStep = timeline?.steps?.find(
                   s => s.status === 'pending' && s.assigned_role_name === user?.role
                 );
-                
-                if (rfq.status === 'dual_cxo_approved' || !pendingStep) return null;
-
                 const submittedQuotes = rfq.vendors.filter(v => v.submitted || v.quotationId);
+                const canInitiateAward = !timeline?.steps?.length && submittedQuotes.length > 0 && (canEdit || canCreate || user?.role === 'super_admin' || user?.role === 'admin');
+
+                if (rfq.status === 'dual_cxo_approved' || rfq.status === 'AWARD_READY' || (!pendingStep && !canInitiateAward)) return null;
 
                 return (
                   <Card className="border-blue-500/30 bg-blue-500/5">
@@ -1589,8 +1697,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                       {/* Recommended Vendor Dropdown */}
                       <div className="space-y-2">
                         <Label className="font-bold text-sm">Recommended Vendor</Label>
-                        <Select 
-                          value={selectedQuoteId} 
+                        <Select
+                          value={selectedQuoteId}
                           onValueChange={setSelectedQuoteId}
                         >
                           <SelectTrigger className="bg-card">
@@ -1609,9 +1717,9 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                       {/* Decision Radio Options */}
                       <div className="space-y-2">
                         <Label className="font-bold text-sm">Decision</Label>
-                        <RadioGroup 
-                          value={decision} 
-                          onValueChange={setDecision} 
+                        <RadioGroup
+                          value={decision}
+                          onValueChange={setDecision}
                           className="flex flex-col space-y-1"
                         >
                           <div className="flex items-center space-x-2">
@@ -1638,9 +1746,9 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                       {/* Remarks */}
                       <div className="space-y-2">
                         <Label htmlFor="remarks" className="font-bold text-sm">Remarks</Label>
-                        <Textarea 
+                        <Textarea
                           id="remarks"
-                          placeholder="Enter comments or remarks..." 
+                          placeholder="Enter comments or remarks..."
                           value={approvalComments}
                           onChange={(e) => setApprovalComments(e.target.value)}
                           rows={3}
@@ -1651,9 +1759,9 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                       {/* Justification */}
                       <div className="space-y-2">
                         <Label htmlFor="justification" className="font-bold text-sm">Justification</Label>
-                        <Textarea 
+                        <Textarea
                           id="justification"
-                          placeholder="Enter technical or commercial justification..." 
+                          placeholder="Enter technical or commercial justification..."
                           value={justification}
                           onChange={(e) => setJustification(e.target.value)}
                           rows={3}
@@ -1663,7 +1771,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
 
                       {/* Buttons */}
                       <div className="flex flex-wrap gap-2 pt-2">
-                        <Button 
+                        <Button
                           variant="outline"
                           onClick={() => {
                             toast({ title: 'Draft Saved', description: 'Your decision draft has been saved locally.' });
@@ -1672,7 +1780,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                           Save Draft
                         </Button>
 
-                        <Button 
+                        <Button
                           onClick={() => handleSubmitDecision(decision)}
                           disabled={processingApproval}
                           className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 shadow-lg shadow-blue-600/20"
@@ -1686,7 +1794,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
               })()}
 
               {/* PO Readiness Panel (Phase 9) */}
-              {(rfq.status === 'APPROVED_BY_BOTH_CXOS' || rfq.status === 'AWARD_READY' || rfq.status === 'dual_cxo_approved') && ['procurement_manager', 'procurement_executive', 'super_admin'].includes(user?.role || '') && (
+              {(rfq.status === 'APPROVED_BY_BOTH_CXOS' || rfq.status === 'AWARD_READY' || rfq.status === 'dual_cxo_approved') && (canCreate || canEdit || canApprove || user?.role === 'super_admin' || user?.role === 'admin') && (
                 <Card className="border-blue-500 bg-blue-500/5">
                   <CardHeader>
                     <CardTitle className="text-blue-800 dark:text-blue-300 font-bold flex items-center gap-2">
@@ -1696,8 +1804,8 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                     <CardDescription>Both CXO Citi and CXO EMB have approved the vendor recommendation. You can now finalize award and generate the PO.</CardDescription>
                   </CardHeader>
                   <CardContent className="flex gap-2">
-                    <Button 
-                      onClick={handleAwardAndCreatePO} 
+                    <Button
+                      onClick={handleAwardAndCreatePO}
                       disabled={processingApproval}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                     >
@@ -1716,7 +1824,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
             {rfq.vendors.filter(v => v.submitted).map(vendor => {
               const rec = getSystemRecommendation(vendor);
               const rankIdx = sortedSubmittedQuotes.findIndex(q => q.vendorId === vendor.vendorId);
-              
+
               return (
                 <Card key={vendor.vendorId} className="border-l-4 border-l-blue-600">
                   <CardHeader className="pb-3">
@@ -1790,15 +1898,15 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                 <CardDescription>Complete audit logs of recommendations and workflow actions.</CardDescription>
               </div>
               <div className="flex gap-2">
-                <Button 
-                  size="sm" 
-                  variant="outline" 
+                <Button
+                  size="sm"
+                  variant="outline"
                   onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
                 >
                   {isHistoryExpanded ? 'Collapse History' : 'Expand History'}
                 </Button>
-                <Button 
-                  size="sm" 
+                <Button
+                  size="sm"
                   onClick={() => {
                     const headers = ['Timestamp', 'User Name', 'Role', 'Decision', 'Recommended Vendor', 'Remarks', 'Justification'];
                     const rows = (rfq.workflow_history || []).map((h: any) => [
@@ -1831,7 +1939,7 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
                 {(() => {
                   const sortedHistory = [...(rfq.workflow_history || [])].reverse();
                   const visibleHistory = isHistoryExpanded ? sortedHistory : sortedHistory.slice(0, 3);
-                  
+
                   return visibleHistory.map((h: any, idx: number) => (
                     <div key={idx} className="relative">
                       <div className="absolute -left-[31px] top-1 p-1 bg-card border rounded-full">
@@ -1889,12 +1997,16 @@ function RFQDetailView({ rfq, onActionComplete }: { rfq: RFQ; onActionComplete: 
 }
 
 function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string; onClose: () => void }) {
-  const [rfqId] = useState(() => `RFQ-${Date.now()}`);
+  const [rfqId, setRfqId] = useState(() => `RFQ-${Date.now()}`);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('');
   const [tower, setTower] = useState('');
   const [estimatedValue, setEstimatedValue] = useState('');
   const [bidDueDate, setBidDueDate] = useState('');
+  const [startDateTime, setStartDateTime] = useState('');
+  const [endDateTime, setEndDateTime] = useState('');
+  const [tenderEndTime, setTenderEndTime] = useState('18:00');
+  const [auctionDurationMinutes, setAuctionDurationMinutes] = useState('120');
   const [selectedVendors, setSelectedVendors] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [indents, setIndents] = useState<any[]>([]);
@@ -1904,13 +2016,62 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
   const [reservePrice, setReservePrice] = useState('');
   const [categories, setCategories] = useState<any[]>([]);
   const [towers, setTowers] = useState<any[]>([]);
+  const [vendorSearch, setVendorSearch] = useState('');
+  const [vendorFilterMode, setVendorFilterMode] = useState<'matching' | 'all'>('matching');
 
-  const activeCategoryVendors = (() => {
-    return dbVendors.filter(v => 
-      v.status === 'active' && 
-      (v.is_universal_vendor || v.isUniversalVendor || !category || v.category.toLowerCase() === category.toLowerCase())
+  // Active site & universal vendors
+  const allActiveVendors = useMemo(() => {
+    return dbVendors.filter(v => v.status === 'active' || !v.status);
+  }, [dbVendors]);
+
+  // Matching category vendors (case-insensitive substring or bidirectional match)
+  const matchingCategoryVendors = useMemo(() => {
+    if (!category) return allActiveVendors;
+    const targetCat = category.toLowerCase().trim();
+    return allActiveVendors.filter(v => {
+      if (v.is_universal_vendor || v.isUniversalVendor) return true;
+      const vCat = (v.category || '').toLowerCase().trim();
+      return vCat === targetCat || vCat.includes(targetCat) || targetCat.includes(vCat);
+    });
+  }, [allActiveVendors, category]);
+
+  // Automatically fall back to 'all' if no vendors match category specifically
+  const effectiveFilterMode = (vendorFilterMode === 'matching' && matchingCategoryVendors.length === 0 && allActiveVendors.length > 0)
+    ? 'all'
+    : vendorFilterMode;
+
+  const displayedVendors = useMemo(() => {
+    const base = effectiveFilterMode === 'matching' ? matchingCategoryVendors : allActiveVendors;
+    if (!vendorSearch.trim()) return base;
+    const q = vendorSearch.toLowerCase().trim();
+    return base.filter(v =>
+      (v.name && v.name.toLowerCase().includes(q)) ||
+      (v.category && v.category.toLowerCase().includes(q)) ||
+      (v.id && String(v.id).toLowerCase().includes(q)) ||
+      (v.email && v.email.toLowerCase().includes(q)) ||
+      (v.vendor_type && v.vendor_type.toLowerCase().includes(q))
     );
-  })();
+  }, [effectiveFilterMode, matchingCategoryVendors, allActiveVendors, vendorSearch]);
+
+  const isAllDisplayedSelected = displayedVendors.length > 0 && displayedVendors.every(v => selectedVendors.includes(v.id));
+
+  const toggleSelectAll = () => {
+    if (isAllDisplayedSelected) {
+      const toRemove = new Set(displayedVendors.map(v => v.id));
+      setSelectedVendors(selectedVendors.filter(id => !toRemove.has(id)));
+    } else {
+      const combined = Array.from(new Set([...selectedVendors, ...displayedVendors.map(v => v.id)]));
+      setSelectedVendors(combined);
+    }
+  };
+
+  const toggleVendor = (vendorId: string) => {
+    if (selectedVendors.includes(vendorId)) {
+      setSelectedVendors(selectedVendors.filter(id => id !== vendorId));
+    } else {
+      setSelectedVendors([...selectedVendors, vendorId]);
+    }
+  };
 
   useEffect(() => {
     const fetchApprovedIndents = async () => {
@@ -1954,10 +2115,10 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
           const raw = await res.json();
           const data = Array.isArray(raw) ? raw : (raw.results ?? []);
           const activeFields = data.filter((f: any) => f.is_active);
-          
+
           const cats = activeFields.filter((f: any) => f.field_type === 'category');
           if (cats.length > 0) setCategories(cats);
-          
+
           const twrs = activeFields.filter((f: any) => f.field_type === 'tower');
           if (twrs.length > 0) setTowers(twrs);
         }
@@ -2005,7 +2166,7 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
     setSubmitting(true);
     try {
       const token = localStorage.getItem('campusspend_token');
-      const invitedVendors = activeCategoryVendors
+      const invitedVendors = dbVendors
         .filter(v => selectedVendors.includes(v.id))
         .map(v => ({ vendor_id: v.id, vendor_name: v.name }));
 
@@ -2025,15 +2186,27 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
           bid_due_date: bidDueDate,
           bidding_type: biddingType,
           reserve_price: reservePrice ? parseFloat(reservePrice) : null,
-          auction_end_time: bidDueDate ? new Date(`${bidDueDate}T23:59:59`).toISOString() : null,
+          tender_end_time: ['standard', 'minimum_bid'].includes(biddingType)
+            ? (endDateTime ? new Date(endDateTime).toISOString() : (bidDueDate ? new Date(`${bidDueDate}T${tenderEndTime || '23:59'}:00`).toISOString() : null))
+            : null,
+          auction_duration_minutes: ['reverse_auction', 'upward_auction'].includes(biddingType)
+            ? parseInt(auctionDurationMinutes || '120', 10)
+            : null,
+          auction_end_time: endDateTime
+            ? new Date(endDateTime).toISOString()
+            : (['reverse_auction', 'upward_auction'].includes(biddingType)
+              ? new Date(Date.now() + (parseInt(auctionDurationMinutes || '120', 10) * 60 * 1000)).toISOString()
+              : (bidDueDate ? new Date(`${bidDueDate}T${tenderEndTime || '23:59'}:00`).toISOString() : null)),
           vendors: invitedVendors,
           created_date: new Date().toISOString().split('T')[0]
         })
       });
 
       if (res.ok) {
+        const createdData = await res.json();
+        const effectiveRfqId = createdData.id || rfqId;
         // Now publish it so vendors get the email!
-        const publishRes = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/rfqs/${rfqId}/publish/`, {
+        const publishRes = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/rfqs/${effectiveRfqId}/publish/`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -2053,8 +2226,10 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
           throw new Error(err.detail || err.error || 'Failed to publish RFQ');
         }
       } else {
+        setRfqId(`RFQ-${Date.now()}`);
         const err = await res.json();
-        throw new Error(err.detail || err.error || 'Failed to create RFQ');
+        const errMsg = err.detail || err.message || (err.error?.message ? err.error.message : (typeof err.error === 'string' ? err.error : JSON.stringify(err)));
+        throw new Error(errMsg || 'Failed to create RFQ');
       }
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
@@ -2147,14 +2322,39 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
           <Input id="estimatedValue" type="number" placeholder="Enter value" value={estimatedValue} onChange={(e) => setEstimatedValue(e.target.value)} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="bidDueDate">Bid Due Date *</Label>
+          <Label htmlFor="bidDueDate">Bid Due Date <span className="text-destructive">*</span></Label>
           <Input id="bidDueDate" type="date" value={bidDueDate} onChange={(e) => setBidDueDate(e.target.value)} />
         </div>
+        <div className="space-y-2">
+          <Label htmlFor="startDateTime">Start Date &amp; Time <span className="text-destructive">*</span></Label>
+          <Input id="startDateTime" type="datetime-local" value={startDateTime} onChange={(e) => setStartDateTime(e.target.value)} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="endDateTime">End Date &amp; Time <span className="text-destructive">*</span></Label>
+          <Input id="endDateTime" type="datetime-local" value={endDateTime} onChange={(e) => setEndDateTime(e.target.value)} />
+        </div>
+        {!['standard', 'minimum_bid'].includes(biddingType) && (
+          <div className="space-y-2">
+            <Label htmlFor="auctionDuration">Live Auction Duration <span className="text-destructive">*</span></Label>
+            <Select value={auctionDurationMinutes} onValueChange={setAuctionDurationMinutes}>
+              <SelectTrigger id="auctionDuration">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="30">30 Minutes</SelectItem>
+                <SelectItem value="60">1 Hour</SelectItem>
+                <SelectItem value="120">2 Hours</SelectItem>
+                <SelectItem value="240">4 Hours</SelectItem>
+                <SelectItem value="480">8 Hours</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="biddingType">Bidding Strategy *</Label>
+          <Label htmlFor="biddingType">Bidding Strategy <span className="text-destructive">*</span></Label>
           <Select value={biddingType} onValueChange={setBiddingType}>
             <SelectTrigger>
               <SelectValue placeholder="Select bidding type" />
@@ -2173,74 +2373,210 @@ function CreateRFQForm({ initialIndentId, onClose }: { initialIndentId?: string;
             {biddingType === 'upward_auction' && "Vendors compete to offer the highest price (usually for disposal)."}
           </p>
         </div>
-        
+
         {biddingType !== 'standard' && (
           <div className="space-y-2">
             <Label htmlFor="reservePrice">
-              {biddingType === 'reverse_auction' ? 'Starting Price Ceiling (₹)' : 
-               biddingType === 'upward_auction' ? 'Starting Price Floor (₹)' : 
-               'Reserve Price Limit (₹)'} *
+              {biddingType === 'reverse_auction' ? 'Starting Price Ceiling (₹)' :
+                biddingType === 'upward_auction' ? 'Starting Price Floor (₹)' :
+                  'Reserve Price Limit (₹)'} *
             </Label>
-            <Input 
-              id="reservePrice" 
-              type="number" 
-              placeholder="Enter reserve price" 
-              value={reservePrice} 
-              onChange={(e) => setReservePrice(e.target.value)} 
+            <Input
+              id="reservePrice"
+              type="number"
+              placeholder="Enter reserve price"
+              value={reservePrice}
+              onChange={(e) => setReservePrice(e.target.value)}
             />
           </div>
         )}
       </div>
 
-      <div className="space-y-2">
-        <Label>Select Invited Vendors (Minimum 1) *</Label>
-        <Card>
-          <CardContent className="p-0">
+      <div className="space-y-3 pt-2">
+        {/* Header Toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1 border-b">
+          <div>
+            <div className="flex items-center gap-2">
+              <Label className="text-sm font-semibold tracking-tight text-foreground">
+                Select Invited Vendors (Minimum 1) <span className="text-destructive">*</span>
+              </Label>
+              <Badge variant={selectedVendors.length > 0 ? "default" : "secondary"} className="text-xs font-medium px-2 py-0.5">
+                {selectedVendors.length} selected
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Only invited vendors will receive RFQ notification and bidding access.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {allActiveVendors.length > 0 && (
+              <div className="flex items-center bg-muted/60 p-0.5 rounded-lg border text-xs">
+                <button
+                  type="button"
+                  onClick={() => setVendorFilterMode('matching')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${effectiveFilterMode === 'matching'
+                    ? 'bg-background shadow-xs text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                  Category Match ({matchingCategoryVendors.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVendorFilterMode('all')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${effectiveFilterMode === 'all'
+                    ? 'bg-background shadow-xs text-foreground'
+                    : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                  All Site Vendors ({allActiveVendors.length})
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Search & Fallback notice */}
+        <div className="space-y-2">
+          {matchingCategoryVendors.length === 0 && allActiveVendors.length > 0 && (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200/60 dark:border-blue-900/40 text-xs text-blue-800 dark:text-blue-300">
+              <Building2 className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
+              <span>
+                No vendors currently registered specifically under <strong>"{category || 'category'}"</strong>. Showing all <strong>{allActiveVendors.length}</strong> active site & universal vendors below.
+              </span>
+            </div>
+          )}
+
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search vendor by name, category, or ID..."
+              value={vendorSearch}
+              onChange={(e) => setVendorSearch(e.target.value)}
+              className="pl-9 h-9 text-xs sm:text-sm bg-background"
+            />
+          </div>
+        </div>
+
+        {/* Vendors Table */}
+        <div className="rounded-lg border bg-card overflow-hidden shadow-xs">
+          <div className="max-h-[280px] overflow-y-auto">
             <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12"></TableHead>
-                  <TableHead>Vendor Name</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead>Rating</TableHead>
+              <TableHeader className="bg-muted/40 sticky top-0 z-10 backdrop-blur-xs">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-10 px-3">
+                    <Checkbox
+                      checked={isAllDisplayedSelected}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="Select all vendors"
+                    />
+                  </TableHead>
+                  <TableHead className="text-xs font-semibold">Vendor Details</TableHead>
+                  <TableHead className="text-xs font-semibold">Category & Scope</TableHead>
+                  <TableHead className="text-xs font-semibold">Type</TableHead>
+                  <TableHead className="text-xs font-semibold text-right pr-4">Rating</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {activeCategoryVendors.map(vendor => (
-                    <TableRow key={vendor.id}>
-                      <TableCell>
-                        <Checkbox 
-                          checked={selectedVendors.includes(vendor.id)}
-                          onCheckedChange={(checked) => {
-                            if (checked) {
-                              setSelectedVendors([...selectedVendors, vendor.id]);
-                            } else {
-                              setSelectedVendors(selectedVendors.filter(id => id !== vendor.id));
-                            }
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell className="font-medium">{vendor.name}</TableCell>
-                      <TableCell className="capitalize">{vendor.category}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                          {vendor.sla_rating || 5.0}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                {displayedVendors.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-8 text-center">
+                      <div className="flex flex-col items-center justify-center text-muted-foreground">
+                        <Building2 className="h-8 w-8 text-muted-foreground/40 mb-2" />
+                        <p className="text-sm font-medium text-foreground">No vendors found</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {vendorSearch.trim()
+                            ? `No vendors match "${vendorSearch}". Try clearing the search.`
+                            : "No active vendors available. Register a vendor in Vendor Master first."}
+                        </p>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  displayedVendors.map(vendor => {
+                    const isSelected = selectedVendors.includes(vendor.id);
+                    const isSiteSpecific = !vendor.is_universal_vendor && !vendor.isUniversalVendor;
+
+                    return (
+                      <TableRow
+                        key={vendor.id}
+                        onClick={() => toggleVendor(vendor.id)}
+                        className={`cursor-pointer transition-colors ${isSelected
+                          ? 'bg-blue-50/60 dark:bg-blue-950/20 border-l-2 border-primary font-medium'
+                          : 'hover:bg-muted/40'
+                          }`}
+                      >
+                        <TableCell className="px-3" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => toggleVendor(vendor.id)}
+                            aria-label={`Select ${vendor.name}`}
+                          />
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <div className="flex flex-col">
+                            <span className="text-sm font-semibold text-foreground leading-tight">
+                              {vendor.name}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground font-mono mt-0.5">
+                              {vendor.id} {vendor.email ? `• ${vendor.email}` : ''}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-2.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge variant="outline" className="text-[11px] font-normal capitalize">
+                              {vendor.category || 'General'}
+                            </Badge>
+                            {isSiteSpecific ? (
+                              <Badge variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800">
+                                Site-Specific
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-[10px] bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border-purple-200 dark:border-purple-800">
+                                Universal
+                              </Badge>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-2.5 text-xs text-muted-foreground capitalize">
+                          {vendor.vendor_type || vendor.type || 'Supplier'}
+                        </TableCell>
+                        <TableCell className="py-2.5 text-right pr-4">
+                          <div className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                            <Star className="h-3.5 w-3.5 text-amber-500 fill-amber-500" />
+                            {Number(vendor.sla_rating || vendor.rating || 5.0).toFixed(1)}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
 
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onClose}>Cancel</Button>
-        <Button onClick={handleCreateRFQ} disabled={submitting || selectedVendors.length < 1} className="bg-primary text-primary-foreground font-bold">
-          {submitting ? 'Publishing...' : 'Publish RFQ'}
-        </Button>
+      <div className="flex items-center justify-between pt-4 border-t mt-4">
+        <div className="text-xs text-muted-foreground">
+          {selectedVendors.length === 0 ? (
+            <span className="text-amber-600 dark:text-amber-400 font-medium">Select at least 1 vendor to publish</span>
+          ) : (
+            <span><strong>{selectedVendors.length}</strong> vendor{selectedVendors.length > 1 ? 's' : ''} selected</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={handleCreateRFQ}
+            disabled={submitting || selectedVendors.length < 1}
+            className="bg-primary text-primary-foreground font-semibold px-5"
+          >
+            {submitting ? 'Publishing...' : 'Publish RFQ'}
+          </Button>
+        </div>
       </div>
     </div>
   );

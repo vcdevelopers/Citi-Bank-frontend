@@ -70,6 +70,7 @@ interface DBModule {
 
 const iconMap: Record<string, React.ElementType> = {
   'core:branding': Sparkles,
+  'core:tendering_settings': Settings,
   'core:dashboard': LayoutDashboard,
   'core:users': Users,
   'core:organizations': Building2,
@@ -86,6 +87,7 @@ const iconMap: Record<string, React.ElementType> = {
   'procurement:approvals': ClipboardCheck,
   'procurement:workflows': ClipboardCheck,
   'procurement:rfqs': FileSpreadsheet,
+  'procurement:auctions': Sparkles,
   'procurement:orders': ShoppingCart,
   'procurement:inventory': Warehouse,
   'procurement:inventory_master': Settings,
@@ -112,6 +114,7 @@ const iconMap: Record<string, React.ElementType> = {
   'superadmin:dashboard': LayoutDashboard,
   'superadmin:organizations': Building2,
   'superadmin:sites': MapPin,
+  'superadmin:departments': Building,
   'superadmin:users': Users,
   'superadmin:permissions': ShieldCheck,
   'superadmin:billing': Receipt,
@@ -124,6 +127,7 @@ const iconMap: Record<string, React.ElementType> = {
 
 const pathMap: Record<string, string> = {
   'core:branding': '/setup/branding',
+  'core:tendering_settings': '/setup/tendering-settings',
   'core:dashboard': '/dashboard',
   'core:users': '/setup/users-roles',
   'core:organizations': '/masters/organizations',
@@ -142,6 +146,7 @@ const pathMap: Record<string, string> = {
   'procurement:approvals': '/requisitions/approvals',
   'procurement:workflows': '/setup/workflows',
   'procurement:rfqs': '/tendering/rfq',
+  'procurement:auctions': '/procurement/auctions',
   'procurement:rfqs_active': '/tendering/active',
   'procurement:rfqs_comparison': '/tendering/comparison',
   'procurement:rfqs_vendor': '/vendor/rfqs',
@@ -191,7 +196,7 @@ const staticModulesFallback: DBModule[] = [
     title: 'Dashboard',
     order: 0,
     items: [
-      { key: 'reports:dashboard', label: 'Overview' }
+      { key: 'reports:dashboard', label: 'Dashboard' }
     ]
   },
   {
@@ -201,6 +206,7 @@ const staticModulesFallback: DBModule[] = [
     items: [
       { key: 'procurement:indents', label: 'Indents' },
       { key: 'procurement:rfqs', label: 'RFQs' },
+      { key: 'procurement:auctions', label: 'Auctions' },
       { key: 'procurement:rfqs_comparison', label: 'Quotation Comparison' },
       { key: 'procurement:rfqs_vendor', label: 'Tendering & Bidding' },
       { key: 'procurement:rfqs_quote', label: 'Submit Quotation' },
@@ -263,6 +269,7 @@ const staticModulesFallback: DBModule[] = [
     order: 99,
     items: [
       { key: 'core:branding', label: 'Branding' },
+      { key: 'core:tendering_settings', label: 'Tendering & Auction Settings' },
       { key: 'core:users', label: 'Users & Roles' },
       { key: 'core:settings', label: 'Role Permissions' },
       { key: 'core:workflows', label: 'Approval Workflows' },
@@ -286,7 +293,7 @@ const moduleIconMap: Record<string, React.ElementType> = {
 };
 
 export function Sidebar() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const { isCollapsed, toggleCollapse } = useSidebarCollapse();
   const { brandName, brandLogo, tagline } = useBranding();
   const location = useLocation();
@@ -297,7 +304,13 @@ export function Sidebar() {
 
   useEffect(() => {
     fetchModules();
-  }, []);
+    const handlePermsUpdated = () => {
+      refreshUser?.().catch(() => { });
+      fetchModules();
+    };
+    window.addEventListener('permissions-updated', handlePermsUpdated);
+    return () => window.removeEventListener('permissions-updated', handlePermsUpdated);
+  }, [refreshUser]);
 
   const fetchModules = async () => {
     try {
@@ -327,19 +340,41 @@ export function Sidebar() {
     );
   };
 
+  const isSuperUser = user.role === 'super_admin' || user.role === 'superuser' || !!(user as any).is_superuser;
+
   // Check user permissions dynamically
   const isFeaturePermitted = (key: string) => {
-    // 1. super_admin only sees Super Admin specific menus
-    if (user.role === 'super_admin') {
-      if (key === 'superadmin:branding' || key === 'core:branding') return true;
+    // 1. Super users ONLY see superadmin administrative items
+    if (isSuperUser) {
       return key.startsWith('superadmin:');
+    }
+
+    if (key.startsWith('superadmin:')) {
+      return false;
+    }
+
+    // Check if site-level configuration explicitly disabled this feature
+    const siteConfig = (user as any).profile?.site_module_configuration || (user as any).profile?.site?.module_configuration;
+    if (siteConfig && typeof siteConfig === 'object') {
+      const shortKey = key.includes(':') ? key.split(':')[1] : key;
+      if (siteConfig[key] === false || siteConfig[shortKey] === false) {
+        return false;
+      }
     }
 
     if (key === 'core:branding') {
       if (user.permissions && user.permissions['core:branding']) {
         return user.permissions['core:branding'].view !== false;
       }
-      return true;
+      return false;
+    }
+
+    if (key === 'core:tendering_settings' || key === 'procurement:auctions') {
+      if (user.role === 'super_admin') return true;
+      if (user.permissions && user.permissions[key]) {
+        return user.permissions[key].view !== false;
+      }
+      return false;
     }
 
     // The DB injects 'core:dashboard' which creates a duplicate in the 'Setup' menu.
@@ -351,21 +386,27 @@ export function Sidebar() {
     if (key === 'procurement:workflows') return false;
 
     let checkKey = key;
-    
 
     // Alias mappings for sidebar keys that map to permission keys
     if (key === 'reports:dashboard') checkKey = 'core:dashboard';
-    
-    // We remove the restrictive aliases for indents, rfqs, expenses, etc. 
-    // so that checking their specific checkboxes in the Super Admin UI actually works independently!
 
-    // 2. Use ONLY DB permissions configured for this user
+    // 2. Use ONLY DB permissions configured for this logged-in user
     if (user.permissions && Object.keys(user.permissions).length > 0) {
       if (checkKey === 'core:dashboard') return true;
       const perms = user.permissions[checkKey];
       if (perms !== undefined && perms !== null) {
         return perms.view === true;
       }
+      const altKeys = [key];
+      if (key === 'procurement:qc_checklists') altKeys.push('procurement:qc');
+      if (key === 'procurement:qc') altKeys.push('procurement:qc_checklists');
+      for (const k of altKeys) {
+        const p = user.permissions[k];
+        if (p !== undefined && p !== null) {
+          return p.view === true;
+        }
+      }
+      return false;
     }
 
     // Default to denying access if not mapped
@@ -375,21 +416,21 @@ export function Sidebar() {
   // Determine path dynamically based on role
   const getPath = (key: string) => {
     const role = user.role;
-    
+
     if (key === 'procurement:indents') {
       if (role === 'site_keeper' || role === 'site_manager') {
         return '/requisitions/my-requests';
       }
       return '/requisitions/all';
     }
-    
+
     if (key === 'procurement:orders') {
       if (role === 'vendor') {
         return '/orders/my-orders';
       }
       return '/purchase-orders';
     }
-    
+
     if (key === 'procurement:rfqs') {
       return '/tendering/rfq';
     }
@@ -416,7 +457,7 @@ export function Sidebar() {
       }
       return '/billing/all';
     }
-    
+
     return pathMap[key] || '/dashboard';
   };
 
@@ -424,7 +465,7 @@ export function Sidebar() {
   const getMergedModules = () => {
     const merged = JSON.parse(JSON.stringify(staticModulesFallback)) as DBModule[];
     if (modules.length === 0) return merged;
-    
+
     modules.forEach(dbMod => {
       let titleToMatch = dbMod.title;
       if (titleToMatch.toLowerCase() === 'core features') {
@@ -446,28 +487,28 @@ export function Sidebar() {
         });
       }
     });
-    
+
     return merged;
   };
 
-  const activeModules = getMergedModules();
-  
-  if (user.role === 'super_admin') {
-    activeModules.unshift({
-      id: 999,
-      title: 'Super Admin',
-      order: -1,
-      items: [
-        { key: 'superadmin:dashboard', label: 'Super Admin Dashboard' },
-        { key: 'superadmin:organizations', label: 'Organizations' },
-        { key: 'superadmin:sites', label: 'Sites' },
-        { key: 'superadmin:departments', label: 'Departments' },
-        { key: 'superadmin:users', label: 'Users & Roles' },
-        { key: 'superadmin:permissions', label: 'Role Permissions' },
-        { key: 'superadmin:billing', label: 'Billing & Payments' },
-      ]
-    });
-  }
+  const superAdminPortalModule: DBModule = {
+    id: 999,
+    title: 'Super Admin Portal',
+    order: -1,
+    items: [
+      { key: 'superadmin:dashboard', label: 'Super Admin Dashboard' },
+      { key: 'superadmin:organizations', label: 'Organizations' },
+      { key: 'superadmin:sites', label: 'Sites' },
+      { key: 'superadmin:departments', label: 'Departments' },
+      { key: 'superadmin:users', label: 'Users & Roles' },
+      { key: 'superadmin:permissions', label: 'Role Permissions' },
+      { key: 'superadmin:billing', label: 'Billing & Payments' },
+    ]
+  };
+
+  const activeModules: DBModule[] = isSuperUser
+    ? [superAdminPortalModule]
+    : getMergedModules();
 
   // Filter modules based on dynamic permissions
 
@@ -579,7 +620,7 @@ export function Sidebar() {
               );
               const ModuleIcon = moduleIconMap[mod.title] || Settings;
 
-              if (mod.title === 'Super Admin') {
+              if (mod.title === 'Super Admin' || mod.title === 'Super Admin Portal') {
                 return (
                   <DropdownMenu key={mod.title}>
                     <Tooltip>
@@ -706,13 +747,13 @@ export function Sidebar() {
         ) : (
           <nav className="space-y-1">
             {filteredModules.map(mod => {
-              const isExpanded = expandedItems.includes(mod.title);
               const isChildActive = mod.items.some(item =>
                 location.pathname.startsWith(getPath(item.key))
               );
+              const isExpanded = expandedItems.includes(mod.title) || isChildActive;
               const ModuleIcon = moduleIconMap[mod.title] || Settings;
 
-              if (mod.title === 'Super Admin') {
+              if (mod.title === 'Super Admin' || mod.title === 'Super Admin Portal') {
                 return (
                   <div key={mod.title} className="mb-4">
                     <div className="px-4 py-2 mb-1 text-xs font-bold text-sidebar-foreground/50 uppercase tracking-wider">
@@ -740,6 +781,31 @@ export function Sidebar() {
                         );
                       })}
                     </div>
+                  </div>
+                );
+              }
+
+              if (mod.items.length === 1) {
+                const item = mod.items[0];
+                const path = getPath(item.key);
+                const Icon = iconMap[item.key] || ModuleIcon;
+                const isActive = location.pathname === path || (path !== '/dashboard' && location.pathname.startsWith(path));
+
+                return (
+                  <div key={mod.title}>
+                    <NavLink
+                      to={path}
+                      onClick={() => setIsMobileOpen(false)}
+                      className={cn(
+                        'nav-item w-full',
+                        isActive && 'nav-item-active'
+                      )}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Icon className="h-5 w-5 shrink-0" />
+                        <span className="truncate">{mod.title}</span>
+                      </div>
+                    </NavLink>
                   </div>
                 );
               }

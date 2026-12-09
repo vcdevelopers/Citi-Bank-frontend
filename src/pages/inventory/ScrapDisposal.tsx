@@ -65,9 +65,8 @@ const mapScrap = (s: any): ScrapItem => {
 
 export default function ScrapDisposal() {
   const { user } = useAuth();
-  const canApprove = user?.role === 'super_admin' || 
-    (user?.permissions && user.permissions['procurement:inventory_disposal']?.approve === true) || 
-    ['store_keeper', 'site_manager', 'project_head'].includes(user?.role || '');
+  const canApprove = user?.role === 'super_admin' ||
+    !!(user?.permissions && user.permissions['procurement:inventory_disposal']?.approve === true);
 
   const [scrapItems, setScrapItems] = useState<ScrapItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');

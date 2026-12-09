@@ -112,22 +112,13 @@ const MODULE_ACCESS_SECTIONS: ModuleSection[] = [
 const ACTION_KEYS = ["view", "create", "modify", "cancel", "delete"] as const;
 type ActionKey = typeof ACTION_KEYS[number];
 
-const ROLE_LABELS: Record<string, string> = {
-  super_admin: "Super Admin",
-  client_admin: "Organization Admin",
-  admin: "Admin",
-  cxo: "CXO",
-  procurement_manager: "Procurement Manager",
-  procurement_executive: "Procurement Executive",
-  finance_manager: "Finance Manager",
-  finance_executive: "Finance Executive",
-  facility_manager: "Facility Manager",
-  site_engineer: "Site Engineer",
-  site_keeper: "Site Keeper",
-  store_keeper: "Store Keeper",
-  project_head: "Project Head",
-  vendor: "Vendor"
-};
+function formatRoleName(roleName: string, roleDescription?: string): string {
+  if (roleDescription && roleDescription.trim()) return roleDescription.trim();
+  if (!roleName) return "";
+  return roleName
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 function blankPermissions() {
   return { view: false, create: false, modify: false, cancel: false, delete: false };
@@ -188,7 +179,7 @@ export default function RoleBaseAccessPage() {
     const siteObj = sites.find((s) => String(s.id) === selectedSiteId);
     if (!roleObj || !siteObj) return;
 
-    const displayRole = ROLE_LABELS[roleObj.role_name.toLowerCase()] || roleObj.role_name;
+    const displayRole = formatRoleName(roleObj.role_name, roleObj.description);
     setTitle(`${displayRole} - ${siteObj.name}`);
 
     // Look for department specific mapping
@@ -363,9 +354,9 @@ export default function RoleBaseAccessPage() {
     });
   };
 
-  // Filter backend roles to include only our procurement roles list
+  // Include all active non-super_admin roles dynamically from DB
   const filteredRoles = useMemo(() => {
-    return roles.filter((r) => r.role_name && ROLE_LABELS[r.role_name.toLowerCase()]);
+    return roles.filter((r) => r.role_name && r.role_name !== 'super_admin');
   }, [roles]);
 
   return (
@@ -418,7 +409,7 @@ export default function RoleBaseAccessPage() {
                 <option value="">Select role</option>
                 {filteredRoles.map((role) => (
                   <option key={role.id} value={role.id}>
-                    {ROLE_LABELS[role.role_name.toLowerCase()]}
+                    {formatRoleName(role.role_name, role.description)}
                   </option>
                 ))}
               </select>

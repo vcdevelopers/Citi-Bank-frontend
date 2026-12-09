@@ -14,6 +14,8 @@ const MODULES = [
   { id: 'indents', label: 'Indents / Purchase Requisitions' },
   { id: 'rfqs', label: 'RFQs / Vendor Selection' },
   { id: 'orders', label: 'Purchase Orders' },
+  { id: 'grns', label: 'Goods Receipt Notes (GRN)' },
+  { id: 'inspections', label: 'Quality Inspection (QC)' },
   { id: 'invoices', label: 'Invoices' },
   { id: 'payments', label: 'Payment Proposals' },
   { id: 'budgets', label: 'Budgets' },
@@ -23,20 +25,48 @@ const MODULES = [
 export function WorkflowSetupPage() {
   const [activeModule, setActiveModule] = useState('indents');
   const [rules, setRules] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<any>(null);
 
   // Form State
   const [role, setRole] = useState('');
+  const [stageName, setStageName] = useState('');
+  const [assignmentType, setAssignmentType] = useState<'role' | 'reporting_manager' | 'permission'>('role');
+  const [executionType, setExecutionType] = useState<'sequential' | 'parallel'>('sequential');
   const [sequence, setSequence] = useState(1);
   const [slaHours, setSlaHours] = useState(24);
   const [minAmount, setMinAmount] = useState(0);
   const [maxAmount, setMaxAmount] = useState(999999999);
 
   useEffect(() => {
+    fetchRoles();
+  }, []);
+
+  useEffect(() => {
     fetchRules();
   }, [activeModule]);
+
+  const fetchRoles = async () => {
+    try {
+      const data = await api.getRoles();
+      const activeRoles = (data || []).filter(
+        (r: any) => (r.status || 'Active') === 'Active' && !['super_admin', 'system', 'employee'].includes(r.role_name)
+      );
+      setRoles(activeRoles);
+    } catch (error) {
+      console.error('Failed to load dynamic roles:', error);
+    }
+  };
+
+  const getRoleDisplayLabel = (roleKey: string) => {
+    const matched = roles.find((r: any) => r.role_name === roleKey);
+    if (matched) {
+      return RoleLabels[matched.role_name as keyof typeof RoleLabels] || matched.role_name.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+    }
+    return RoleLabels[roleKey as keyof typeof RoleLabels] || roleKey.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase());
+  };
 
   const fetchRules = async () => {
     setLoading(true);
@@ -54,7 +84,10 @@ export function WorkflowSetupPage() {
   const handleOpenModal = (rule?: any) => {
     if (rule) {
       setEditingRule(rule);
-      setRole(rule.required_role_name);
+      setRole(rule.required_role_name || '');
+      setStageName(rule.stage_name || '');
+      setAssignmentType(rule.assignment_type || 'role');
+      setExecutionType(rule.execution_type || 'sequential');
       setSequence(rule.step_sequence);
       setSlaHours(rule.sla_hours);
       setMinAmount(Number(rule.min_amount));
@@ -62,6 +95,9 @@ export function WorkflowSetupPage() {
     } else {
       setEditingRule(null);
       setRole('');
+      setStageName('');
+      setAssignmentType('role');
+      setExecutionType('sequential');
       setSequence(rules.length + 1);
       setSlaHours(24);
       setMinAmount(0);
@@ -71,14 +107,23 @@ export function WorkflowSetupPage() {
   };
 
   const handleSave = async () => {
-    if (!role) {
+    if (assignmentType === 'role' && !role) {
       toast.error("Please select an approver role");
       return;
     }
 
+    const effectiveRole = assignmentType === 'reporting_manager'
+      ? 'reporting_manager'
+      : assignmentType === 'permission'
+      ? (role || 'rbac_approver')
+      : role;
+
     const payload = {
       module: activeModule,
-      required_role_name: role,
+      required_role_name: effectiveRole,
+      stage_name: stageName || null,
+      assignment_type: assignmentType,
+      execution_type: executionType,
       step_sequence: sequence,
       sla_hours: slaHours,
       min_amount: minAmount,
@@ -183,10 +228,23 @@ export function WorkflowSetupPage() {
                       
                       <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
-                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">Approver Role</p>
-                          <p className="font-semibold text-slate-900 dark:text-white">
-                            {RoleLabels[rule.required_role_name as keyof typeof RoleLabels] || rule.required_role_name}
+                          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">
+                            {rule.stage_name || 'Approver Role'}
                           </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-slate-900 dark:text-white">
+                              {rule.assignment_type === 'reporting_manager'
+                                ? 'Reporting Manager'
+                                : rule.assignment_type === 'permission'
+                                ? `RBAC Approve (${getRoleDisplayLabel(rule.required_role_name)})`
+                                : getRoleDisplayLabel(rule.required_role_name)}
+                            </p>
+                            {rule.execution_type === 'parallel' && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
+                                Parallel
+                              </span>
+                            )}
+                          </div>
                         </div>
                         
                         <div>
@@ -240,20 +298,67 @@ export function WorkflowSetupPage() {
             </div>
 
             <div className="grid gap-2">
-              <Label>Approver Role</Label>
-              <Select value={role} onValueChange={setRole}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a role" />
-                </SelectTrigger>
-                <SelectContent className="max-h-64">
-                  {Object.entries(RoleLabels)
-                    .filter(([key]) => !['super_admin', 'system', 'employee'].includes(key))
-                    .map(([key, label]) => (
-                      <SelectItem key={key} value={key}>{label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Stage Name (Optional)</Label>
+              <Input
+                value={stageName}
+                onChange={e => setStageName(e.target.value)}
+                placeholder="e.g. Commercial Review, CXO Sign-Off"
+              />
             </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Assignment Type</Label>
+                <Select value={assignmentType} onValueChange={(v: any) => setAssignmentType(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="role">Specific Role</SelectItem>
+                    <SelectItem value="reporting_manager">Reporting Manager</SelectItem>
+                    <SelectItem value="permission">RBAC Permission</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label>Execution Type</Label>
+                <Select value={executionType} onValueChange={(v: any) => setExecutionType(v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sequential">Sequential</SelectItem>
+                    <SelectItem value="parallel">Parallel (Same Seq)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {assignmentType !== 'reporting_manager' && (
+              <div className="grid gap-2">
+                <Label>{assignmentType === 'permission' ? 'Fallback / Target Role' : 'Approver Role'}</Label>
+                <Select value={role} onValueChange={setRole}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a role" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-64">
+                    {roles.length > 0 ? (
+                      roles.map((r: any) => (
+                        <SelectItem key={r.id || r.role_name} value={r.role_name}>
+                          {getRoleDisplayLabel(r.role_name)}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      Object.entries(RoleLabels)
+                        .filter(([key]) => !['super_admin', 'system', 'employee'].includes(key))
+                        .map(([key, label]) => (
+                          <SelectItem key={key} value={key}>{label}</SelectItem>
+                        ))
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { downloadFile } from '@/utils/downloadFile';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 
 interface QCItem {
   item_id?: string;
@@ -71,9 +72,11 @@ export default function QualityInspection() {
   // Acceptance flow states
   const [inventoryDecision, setInventoryDecision] = useState<'surplus' | 'site'>('surplus');
 
-  // Role permissions checks
-  const isStoreKeeper = user?.role === 'store_keeper' || user?.role === 'super_admin';
-  const isSiteKeeper = user?.role === 'site_keeper';
+  // Dynamic RBAC permissions checks (no hardcoded roles)
+  const { canCreate: canCreateQC, canEdit: canEditQC, canApprove: canApproveQC } = usePermissions('procurement:qc');
+  const { canApprove: canApproveGRN } = usePermissions('procurement:grn');
+  const canPerformInspection = canCreateQC || canEditQC || canApproveQC;
+  const canAcceptGRN = canApproveQC || canApproveGRN;
 
   useEffect(() => {
     fetchQCGRNs();
@@ -526,7 +529,7 @@ export default function QualityInspection() {
                             <div className="flex justify-end gap-2">
                               {(grn.status === 'pending_qc' || grn.status === 'pending') && (
                                 <>
-                                  {isStoreKeeper ? (
+                                  {canPerformInspection ? (
                                     <Button size="sm" onClick={() => handleOpenInspect(grn)}>
                                       Perform Inspection
                                     </Button>
@@ -543,7 +546,7 @@ export default function QualityInspection() {
                                   <Button size="sm" variant="outline" onClick={() => handleOpenView(grn)}>
                                     <Eye className="h-4 w-4 mr-1" /> View Inspection
                                   </Button>
-                                  {isStoreKeeper && (
+                                  {canAcceptGRN && (
                                     <Button size="sm" onClick={() => handleOpenAcceptance(grn)}>
                                       Proceed to Acceptance
                                     </Button>

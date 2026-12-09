@@ -26,8 +26,10 @@ import ModulesPermissionsPage from '@/pages/setup/ModulesPermissionsPage';
 import DocumentationConfigPage from '../pages/setup/DocumentationConfigPage';
 import { WorkflowSetupPage } from '@/pages/setup/WorkflowSetupPage';
 import BrandingPage from '@/pages/setup/BrandingPage';
+import TenderingSettingsPage from '@/pages/setup/TenderingSettingsPage';
 import CreateIndent from '@/pages/requisitions/CreateIndent';
 import TenderingRFQ from '@/pages/tendering/TenderingRFQ';
+import AuctionsPage from '@/pages/tendering/AuctionsPage';
 import CreateOrder from '@/pages/orders/CreateOrder';
 import PurchaseOrders from '@/pages/orders/PurchaseOrders';
 import WorkOrders from '@/pages/orders/WorkOrders';
@@ -95,7 +97,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']}
               permissionKey="procurement:vendors"
               action="view"
             >
@@ -110,7 +111,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'store_keeper', 'site_manager', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']}
               permissionKey="procurement:items"
               action="view"
             >
@@ -125,7 +125,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'store_keeper', 'site_manager', 'procurement_manager', 'facility_manager']}
               permissionKey="procurement:items"
               action="view"
             >
@@ -140,7 +139,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']}
               permissionKey="procurement:contracts"
               action="view"
             >
@@ -155,7 +153,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']}
               permissionKey="procurement:budgets"
               action="view"
             >
@@ -174,7 +171,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin']}
               permissionKey="core:organizations"
               action="view"
             >
@@ -189,7 +185,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin']}
               permissionKey="core:organizations"
               action="view"
             >
@@ -204,7 +199,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin']}
               permissionKey="core:organizations"
               action="view"
             >
@@ -219,7 +213,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin']}
               permissionKey="core:organizations"
               action="view"
             >
@@ -234,7 +227,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:sites"
               action="view"
             >
@@ -249,7 +241,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:sites"
               action="view"
             >
@@ -264,7 +255,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:departments"
               action="view"
             >
@@ -281,7 +271,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:users"
               action="view"
             >
@@ -296,7 +285,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:users"
               action="view"
             >
@@ -310,7 +298,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:settings"
               action="view"
             >
@@ -324,7 +311,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin', 'cxo', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'site_manager', 'store_keeper']}
               permissionKey="core:settings"
               action="view"
             >
@@ -338,7 +324,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey={['core:workflows', 'procurement:workflows']}
               action="view"
             >
@@ -355,7 +340,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:users"
               action="view"
             >
@@ -370,7 +354,6 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:users"
               action="view"
             >
@@ -388,13 +371,22 @@ export function AppRoutes() {
           </ProtectedRoute>
         }
       />
+      <Route
+        path="/setup/tendering-settings"
+        element={
+          <ProtectedRoute>
+            <PermissionRoute permissionKey="core:tendering_settings">
+              <TenderingSettingsPage />
+            </PermissionRoute>
+          </ProtectedRoute>
+        }
+      />
 
       <Route
         path="/settings"
         element={
           <ProtectedRoute>
             <PermissionRoute
-              roles={['super_admin', 'client_admin', 'admin']}
               permissionKey="core:users"
               action="view"
             >
@@ -414,7 +406,7 @@ export function AppRoutes() {
         path="/requisitions/create"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'site_keeper', 'site_manager']} permissionKey="procurement:indents">
+            <PermissionRoute permissionKey="procurement:indents">
               <CreateIndent />
             </PermissionRoute>
           </ProtectedRoute>
@@ -424,7 +416,7 @@ export function AppRoutes() {
         path="/requisitions/my-requests"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'site_keeper', 'site_manager']} permissionKey="procurement:indents">
+            <PermissionRoute permissionKey="procurement:indents">
               <CreateIndent />
             </PermissionRoute>
           </ProtectedRoute>
@@ -434,7 +426,7 @@ export function AppRoutes() {
         path="/requisitions/approvals"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:indents">
+            <PermissionRoute permissionKey="procurement:indents">
               <CreateIndent />
             </PermissionRoute>
           </ProtectedRoute>
@@ -444,7 +436,7 @@ export function AppRoutes() {
         path="/requisitions/all"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'site_keeper', 'store_keeper', 'site_manager', 'procurement_executive', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:indents">
+            <PermissionRoute permissionKey="procurement:indents">
               <CreateIndent />
             </PermissionRoute>
           </ProtectedRoute>
@@ -453,7 +445,7 @@ export function AppRoutes() {
         path="/indents/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'site_keeper', 'store_keeper', 'site_manager', 'procurement_executive', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:indents">
+            <PermissionRoute permissionKey="procurement:indents">
               <CreateIndent />
             </PermissionRoute>
           </ProtectedRoute>
@@ -462,10 +454,20 @@ export function AppRoutes() {
 
       {/* Tendering */}
       <Route
+        path="/procurement/auctions"
+        element={
+          <ProtectedRoute>
+            <PermissionRoute permissionKey="procurement:auctions">
+              <AuctionsPage />
+            </PermissionRoute>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/rfqs/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -476,7 +478,7 @@ export function AppRoutes() {
 
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -486,7 +488,7 @@ export function AppRoutes() {
         path="/tendering/create-rfq"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -496,7 +498,7 @@ export function AppRoutes() {
         path="/tendering/active"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -506,7 +508,7 @@ export function AppRoutes() {
         path="/tendering/comparison"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -518,7 +520,7 @@ export function AppRoutes() {
         path="/orders/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo', 'store_keeper', 'site_keeper', 'site_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <PurchaseOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -529,7 +531,7 @@ export function AppRoutes() {
 
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo', 'store_keeper', 'site_keeper', 'site_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <PurchaseOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -539,7 +541,7 @@ export function AppRoutes() {
         path="/orders/create"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <CreateOrder />
             </PermissionRoute>
           </ProtectedRoute>
@@ -549,7 +551,7 @@ export function AppRoutes() {
         path="/orders/edit/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <CreateOrder />
             </PermissionRoute>
           </ProtectedRoute>
@@ -559,7 +561,7 @@ export function AppRoutes() {
         path="/orders/po"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo', 'store_keeper', 'site_keeper', 'site_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <PurchaseOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -569,7 +571,7 @@ export function AppRoutes() {
         path="/orders/wo"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <WorkOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -579,7 +581,7 @@ export function AppRoutes() {
         path="/orders/amc"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_executive', 'procurement_manager', 'facility_manager']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <AMCOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -589,7 +591,7 @@ export function AppRoutes() {
         path="/orders/my-orders"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor']} permissionKey="procurement:orders">
+            <PermissionRoute permissionKey="procurement:orders">
               <PurchaseOrders />
             </PermissionRoute>
           </ProtectedRoute>
@@ -601,7 +603,7 @@ export function AppRoutes() {
         path="/grns/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'site_keeper']} permissionKey="procurement:grn">
+            <PermissionRoute permissionKey="procurement:grn">
               <GRNEntry />
             </PermissionRoute>
           </ProtectedRoute>
@@ -611,7 +613,7 @@ export function AppRoutes() {
         path="/inventory/inspections"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'site_keeper']} permissionKey="procurement:grn">
+            <PermissionRoute permissionKey="procurement:grn">
               <ProductInspection />
             </PermissionRoute>
           </ProtectedRoute>
@@ -622,7 +624,7 @@ export function AppRoutes() {
 
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'site_keeper']} permissionKey="procurement:grn">
+            <PermissionRoute permissionKey="procurement:grn">
               <GRNEntry />
             </PermissionRoute>
           </ProtectedRoute>
@@ -632,7 +634,7 @@ export function AppRoutes() {
         path="/inventory/stock"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:inventory">
+            <PermissionRoute permissionKey="procurement:inventory">
               <StockLedger />
             </PermissionRoute>
           </ProtectedRoute>
@@ -642,7 +644,7 @@ export function AppRoutes() {
         path="/inventory/transfer"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:inventory">
+            <PermissionRoute permissionKey="procurement:inventory">
               <StockTransfer />
             </PermissionRoute>
           </ProtectedRoute>
@@ -652,7 +654,7 @@ export function AppRoutes() {
         path="/inventory/issue"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_keeper', 'site_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:inventory_issue">
+            <PermissionRoute permissionKey="procurement:inventory_issue">
               <IssueToSite />
             </PermissionRoute>
           </ProtectedRoute>
@@ -662,7 +664,7 @@ export function AppRoutes() {
         path="/inventory/disposal"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:inventory">
+            <PermissionRoute permissionKey="procurement:inventory">
               <ScrapDisposal />
             </PermissionRoute>
           </ProtectedRoute>
@@ -672,7 +674,7 @@ export function AppRoutes() {
         path="/inventory/rtv"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:inventory_rtv">
+            <PermissionRoute permissionKey="procurement:inventory_rtv">
               <RTVEntry />
             </PermissionRoute>
           </ProtectedRoute>
@@ -684,7 +686,7 @@ export function AppRoutes() {
         path="/qc/checklists"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'store_keeper', 'site_manager', 'site_keeper']} permissionKey="procurement:qc">
+            <PermissionRoute permissionKey={['procurement:qc', 'procurement:grn']}>
               <QCChecklists />
             </PermissionRoute>
           </ProtectedRoute>
@@ -696,7 +698,7 @@ export function AppRoutes() {
         path="/billing/invoices/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>
@@ -707,7 +709,7 @@ export function AppRoutes() {
         path="/billing/upload"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>
@@ -717,7 +719,7 @@ export function AppRoutes() {
         path="/billing/pending"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>
@@ -727,7 +729,7 @@ export function AppRoutes() {
         path="/billing/verify"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>
@@ -737,7 +739,7 @@ export function AppRoutes() {
         path="/billing/all"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>
@@ -747,7 +749,7 @@ export function AppRoutes() {
         path="/billing/finance-approvals"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <FinanceApprovalQueue />
             </PermissionRoute>
           </ProtectedRoute>
@@ -759,7 +761,7 @@ export function AppRoutes() {
         path="/payments/proposals/:id"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:payments">
+            <PermissionRoute permissionKey="procurement:payments">
               <PaymentProcessing />
             </PermissionRoute>
           </ProtectedRoute>
@@ -770,7 +772,7 @@ export function AppRoutes() {
 
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:payments">
+            <PermissionRoute permissionKey="procurement:payments">
               <PaymentProcessing />
             </PermissionRoute>
           </ProtectedRoute>
@@ -780,7 +782,7 @@ export function AppRoutes() {
         path="/payments/approvals"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:payments">
+            <PermissionRoute permissionKey="procurement:payments">
               <PaymentProcessing />
             </PermissionRoute>
           </ProtectedRoute>
@@ -790,7 +792,7 @@ export function AppRoutes() {
         path="/payments/status"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:payments">
+            <PermissionRoute permissionKey="procurement:payments">
               <PaymentProcessing />
             </PermissionRoute>
           </ProtectedRoute>
@@ -802,7 +804,7 @@ export function AppRoutes() {
         path="/expenses/create"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo', 'vendor']} permissionKey="procurement:expenses">
+            <PermissionRoute permissionKey="procurement:expenses">
               <ExpenseManagement />
             </PermissionRoute>
           </ProtectedRoute>
@@ -812,7 +814,7 @@ export function AppRoutes() {
         path="/expenses/my-expenses"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo', 'vendor']} permissionKey="procurement:expenses">
+            <PermissionRoute permissionKey="procurement:expenses">
               <ExpenseManagement />
             </PermissionRoute>
           </ProtectedRoute>
@@ -822,7 +824,7 @@ export function AppRoutes() {
         path="/expenses/approve"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:expenses">
+            <PermissionRoute permissionKey="procurement:expenses">
               <ExpenseManagement />
             </PermissionRoute>
           </ProtectedRoute>
@@ -834,7 +836,7 @@ export function AppRoutes() {
         path="/reports"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:reports">
+            <PermissionRoute permissionKey={['reports:reports', 'reports:inventory_reports', 'reports:invoice_reports', 'reports:audit_reports', 'procurement:reports']}>
               <Reports />
             </PermissionRoute>
           </ProtectedRoute>
@@ -844,7 +846,7 @@ export function AppRoutes() {
         path="/ai-insights"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:ai">
+            <PermissionRoute permissionKey={['reports:ai', 'procurement:ai']}>
               <AIInsights />
             </PermissionRoute>
           </ProtectedRoute>
@@ -854,7 +856,7 @@ export function AppRoutes() {
         path="/reports/inventory"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:reports">
+            <PermissionRoute permissionKey={['reports:reports', 'reports:inventory_reports', 'reports:invoice_reports', 'reports:audit_reports', 'procurement:reports']}>
               <ComingSoon />
             </PermissionRoute>
           </ProtectedRoute>
@@ -864,7 +866,7 @@ export function AppRoutes() {
         path="/reports/invoices"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:reports">
+            <PermissionRoute permissionKey={['reports:reports', 'reports:inventory_reports', 'reports:invoice_reports', 'reports:audit_reports', 'procurement:reports']}>
               <ComingSoon />
             </PermissionRoute>
           </ProtectedRoute>
@@ -874,7 +876,7 @@ export function AppRoutes() {
         path="/reports/audit"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'procurement_manager', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:reports">
+            <PermissionRoute permissionKey={['reports:reports', 'reports:inventory_reports', 'reports:invoice_reports', 'reports:audit_reports', 'procurement:reports']}>
               <ComingSoon />
             </PermissionRoute>
           </ProtectedRoute>
@@ -886,7 +888,7 @@ export function AppRoutes() {
         path="/vendor"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <Navigate to="/vendor/rfqs" replace />
             </PermissionRoute>
           </ProtectedRoute>
@@ -896,7 +898,7 @@ export function AppRoutes() {
         path="/vendor/rfqs"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -906,7 +908,7 @@ export function AppRoutes() {
         path="/vendor/quote"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor', 'procurement_executive', 'procurement_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:rfqs">
+            <PermissionRoute permissionKey="procurement:rfqs">
               <TenderingRFQ />
             </PermissionRoute>
           </ProtectedRoute>
@@ -916,7 +918,7 @@ export function AppRoutes() {
         path="/vendor/invoices"
         element={
           <ProtectedRoute>
-            <PermissionRoute roles={['super_admin', 'vendor', 'finance_executive', 'finance_manager', 'facility_manager', 'project_head', 'cxo']} permissionKey="procurement:billing">
+            <PermissionRoute permissionKey="procurement:billing">
               <BillingInvoices />
             </PermissionRoute>
           </ProtectedRoute>

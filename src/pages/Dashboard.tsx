@@ -11,10 +11,9 @@ import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { downloadFile } from '@/utils/downloadFile';
 import { useState, useEffect } from 'react';
+import VendorDashboard from './VendorDashboard';
 import { toast } from '@/hooks/use-toast';
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -23,7 +22,6 @@ import {
   Warehouse,
   FileText,
   Users,
-  Calendar,
   TrendingUp,
   ChevronRight,
   Building2,
@@ -32,8 +30,8 @@ import {
 } from 'lucide-react';
 import { RoleLabels } from '@/types';
 import {
-  LineChart,
-  Line,
+  AreaChart,
+  Area,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -42,6 +40,7 @@ import {
   PieChart,
   Pie,
   Cell,
+  Legend,
 } from 'recharts';
 
 const defaultMetrics = {
@@ -117,9 +116,16 @@ const processCategorySpendData = (rawData: any[], nameKey: string) => {
 
 export default function Dashboard() {
   const { user, token } = useAuth();
+  if (
+    (user?.role || '').toLowerCase() === 'vendor' ||
+    ((user as any)?.profile?.role?.role_name || '').toLowerCase() === 'vendor' ||
+    ((user as any)?.dashboard_type || '').toLowerCase() === 'vendor' ||
+    ((user as any)?.profile?.role?.dashboard_type || '').toLowerCase() === 'vendor'
+  ) {
+    return <VendorDashboard />;
+  }
   const navigate = useNavigate();
 
-  const [date, setDate] = useState<Date | undefined>(new Date());
   const [metrics, setMetrics] = useState<any>(defaultMetrics);
   const [monthlySpendData, setMonthlySpendData] = useState<any[]>([]);
   const [categorySpend, setCategorySpend] = useState<any[]>([]);
@@ -178,10 +184,7 @@ export default function Dashboard() {
       if (indentsData) {
         const list = Array.isArray(indentsData) ? indentsData : (indentsData.results || []);
         setAllIndents(list);
-        const filteredList = user?.role === 'store_keeper'
-          ? list.filter((i: any) => i.status === 'pending_store_keeper')
-          : list;
-        setRecentIndents(filteredList.slice(0, 3));
+        setRecentIndents(list.slice(0, 3));
       }
 
       // Orders
@@ -419,29 +422,9 @@ export default function Dashboard() {
             <h1 className="text-3xl font-bold text-foreground">
               Dashboard
             </h1>
-            <p className="text-muted-foreground">
-              Welcome back, {RoleLabels[user.role] || user.role}
-            </p>
           </div>
 
           <div className="flex items-center gap-3">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className={`justify-start text-left font-normal ${!date && "text-muted-foreground"}`}>
-                  <Calendar className="h-4 w-4 mr-2" />
-                  {date ? date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : <span>Pick a date</span>}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="end">
-                <CalendarComponent
-                  mode="single"
-                  selected={date}
-                  onSelect={setDate}
-                  initialFocus
-                />
-              </PopoverContent>
-            </Popover>
-
             <Button onClick={handleGenerateReport}>
               <FileText className="h-4 w-4 mr-2" />
               Generate Report
@@ -457,10 +440,10 @@ export default function Dashboard() {
                 <Building2 className="h-10 w-10" />
                 <div>
                   <h2 className="text-xl font-bold">
-                    {bannerStats.title}
+                    {user?.profile?.site_name || user?.site_name || bannerStats.title}
                   </h2>
                   <p className="text-primary-foreground/80">
-                    {bannerStats.subtitle}
+                    {user?.profile?.organization_name ? `${user.profile.organization_name} • ` : ''}{bannerStats.subtitle}
                   </p>
                 </div>
               </div>
@@ -577,27 +560,50 @@ export default function Dashboard() {
               <div className="h-[300px]">
                 {monthlySpendData.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={monthlySpendData}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                    <AreaChart data={monthlySpendData} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="spendGradient" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-muted/60" />
                       <XAxis
                         dataKey="month"
-                        tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                        tickLine={{ stroke: 'hsl(var(--border))' }}
+                        tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
                       />
                       <YAxis
-                        tickFormatter={(value) => `₹${(value / 100000).toFixed(1)}L`}
-                        tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                        tickLine={{ stroke: 'hsl(var(--border))' }}
+                        tickFormatter={(value) => {
+                          if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
+                          if (value >= 1000) return `₹${(value / 1000).toFixed(1)}K`;
+                          return `₹${value}`;
+                        }}
+                        tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                        width={60}
                       />
-                      <Tooltip formatter={(value) => `₹${Number(value).toLocaleString()}`} />
-                      <Line
+                      <Tooltip
+                        formatter={(value) => [`₹${Number(value).toLocaleString('en-IN')}`, 'Spend']}
+                        contentStyle={{
+                          borderRadius: '10px',
+                          border: '1px solid hsl(var(--border))',
+                          backgroundColor: 'hsl(var(--card))',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                        }}
+                      />
+                      <Area
                         type="monotone"
                         dataKey="value"
                         stroke="hsl(var(--primary))"
-                        strokeWidth={2}
-                        activeDot={{ r: 8 }}
+                        strokeWidth={2.5}
+                        fill="url(#spendGradient)"
+                        dot={{ r: 4, fill: 'hsl(var(--primary))', strokeWidth: 2, stroke: '#fff' }}
+                        activeDot={{ r: 7 }}
                       />
-                    </LineChart>
+                    </AreaChart>
                   </ResponsiveContainer>
                 ) : (
                   <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
@@ -616,29 +622,45 @@ export default function Dashboard() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="h-[300px] flex items-center justify-center">
+              <div className="h-[300px] relative flex items-center justify-center">
                 {categorySpend.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={categorySpend}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={75}
-                        outerRadius={95}
-                        paddingAngle={5}
-                        dataKey="value"
-                        nameKey="category"
-                        labelLine={false}
-                        label={renderSpendCategoryLabel}
-                      >
-                        {categorySpend.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(value) => `₹${Number(value).toLocaleString()}`} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  <>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-6">
+                      <span className="text-[11px] uppercase tracking-wider text-muted-foreground font-medium">Total</span>
+                      <span className="text-lg font-bold text-foreground">
+                        ₹{categorySpend.reduce((sum, item) => sum + Number(item.value || 0), 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={categorySpend}
+                          cx="50%"
+                          cy="45%"
+                          innerRadius={68}
+                          outerRadius={92}
+                          paddingAngle={4}
+                          dataKey="value"
+                          nameKey="category"
+                          labelLine={false}
+                          label={renderSpendCategoryLabel}
+                        >
+                          {categorySpend.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(value) => `₹${Number(value).toLocaleString('en-IN')}`}
+                          contentStyle={{
+                            borderRadius: '10px',
+                            border: '1px solid hsl(var(--border))',
+                            backgroundColor: 'hsl(var(--card))',
+                          }}
+                        />
+                        <Legend verticalAlign="bottom" height={32} iconType="circle" />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </>
                 ) : (
                   <div className="flex h-full items-center justify-center text-muted-foreground text-sm">
                     No category spend data available

@@ -23,12 +23,14 @@ import {
 } from 'lucide-react';
 import { downloadFile } from '@/utils/downloadFile';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { AddStockModal } from './AddStockModal';
 import { StockHistoryModal } from './StockHistoryModal';
 import { inventoryAPI } from '@/api/inventory';
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 export default function StockLedger() {
   const { token, user } = useAuth();
+  const { canCreate, canEdit } = usePermissions('procurement:inventory');
   const [items, setItems] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddStockModalOpen, setIsAddStockModalOpen] = useState(false);
@@ -198,7 +200,7 @@ export default function StockLedger() {
               <Upload className="h-4 w-4 mr-2" />
               Import
             </Button>
-            {user && ['store_keeper', 'super_admin'].includes(user.role) && (
+            {(canCreate || canEdit) && (
               <Button onClick={() => setIsAddStockModalOpen(true)}>
                 <Plus className="h-4 w-4 mr-2" />
                 Add Stock

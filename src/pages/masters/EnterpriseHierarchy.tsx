@@ -927,7 +927,27 @@ export default function EnterpriseHierarchy() {
                         </div>
                         <div>
                           <Label>Department Head</Label>
-                          <Input value={newDept.department_head} onChange={e => setNewDept({ ...newDept, department_head: e.target.value })} />
+                          <select
+                            value={newDept.department_head}
+                            onChange={e => setNewDept({ ...newDept, department_head: e.target.value })}
+                            className="w-full h-9 rounded-md bg-background border border-input text-xs px-3 py-1 font-medium text-foreground outline-none focus:ring-2 focus:ring-primary"
+                          >
+                            <option value="">Select Department Head...</option>
+                            {newDept.department_head && !availableUsers.some((u: any) => u.name === newDept.department_head) && (
+                              <option value={newDept.department_head}>{newDept.department_head} (Current)</option>
+                            )}
+                            {availableUsers
+                              .filter((u: any) => {
+                                if (!newDept.siteId) return true;
+                                const uSiteId = u.profile?.site_id || u.profile?.site || u.site_id;
+                                return !uSiteId || String(uSiteId) === String(newDept.siteId);
+                              })
+                              .map((u: any) => (
+                                <option key={u.id} value={u.name}>
+                                  {u.name} ({u.email}){u.profile?.designation ? ` • ${u.profile.designation}` : ''}
+                                </option>
+                              ))}
+                          </select>
                         </div>
                         <div>
                           <Label>Cost Center Code</Label>

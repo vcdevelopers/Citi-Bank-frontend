@@ -66,9 +66,8 @@ const mapStockTransfer = (t: any): StockTransfer => ({
 
 export default function StockTransfer() {
   const { user } = useAuth();
-  const canApprove = user?.role === 'super_admin' || 
-    (user?.permissions && user.permissions['procurement:inventory_transfer']?.approve === true) || 
-    ['store_keeper', 'site_manager', 'project_head'].includes(user?.role || '');
+  const canApprove = user?.role === 'super_admin' ||
+    !!(user?.permissions && user.permissions['procurement:inventory_transfer']?.approve === true);
 
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [searchTerm, setSearchTerm] = useState('');

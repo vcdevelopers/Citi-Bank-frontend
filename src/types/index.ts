@@ -1,22 +1,4 @@
-export type UserRole =
-  | 'super_admin'
-  | 'client_admin'
-  | 'admin'
-  | 'site_keeper'
-  | 'site_manager'
-  | 'site_engineer'
-  | 'store_keeper'
-  | 'procurement_executive'
-  | 'procurement_manager'
-  | 'finance_executive'
-  | 'finance_manager'
-  | 'facility_manager'
-  | 'project_head'
-  | 'vendor'
-  | 'cxo'
-  | 'cxo_citi'
-  | 'cxo_emb'
-  | 'system';
+export type UserRole = string;
 
 export interface UserProfile {
   organization_id?: number;
@@ -37,29 +19,35 @@ export interface User {
   tower?: string;
   permissions?: Record<string, { view?: boolean; create?: boolean; update?: boolean; edit?: boolean; modify?: boolean; delete?: boolean; approve?: boolean }>;
   profile?: UserProfile;
+  organization_id?: number;
+  site_id?: number;
+  organization_name?: string;
+  site_name?: string;
+  department_name?: string;
   force_password_change?: boolean;
 }
 
-export const RoleLabels: Record<UserRole | 'employee', string> = {
+const baseRoleLabels: Record<string, string> = {
   super_admin: 'Super Admin',
   client_admin: 'Organization Admin',
   admin: 'Admin',
-  site_keeper: 'Site Keeper',
-  site_manager: 'Site Manager',
-  site_engineer: 'Site Engineer',
-  facility_manager: 'Facility Manager',
-  store_keeper: 'Store Keeper',
-  procurement_executive: 'Procurement Executive',
-  procurement_manager: 'Procurement Manager',
-  finance_executive: 'Finance Executive',
-  finance_manager: 'Finance Manager',
-  vendor: 'Vendor',
-  cxo: 'CXO / Management',
-  cxo_citi: 'CXO - Citi',
-  cxo_emb: 'CXO - EMB',
-  system: 'System',
-  employee: 'Employee',
-  project_head: 'Project Head',
+  cxo: 'CXO',
+};
+
+// Dynamic role label resolver - formats any custom or database-defined role on the fly
+export const RoleLabels: Record<string, string> = new Proxy(baseRoleLabels, {
+  get: (target: Record<string, string>, prop: string) => {
+    if (typeof prop === 'string') {
+      if (target[prop]) return target[prop];
+      return prop.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+    return undefined;
+  }
+});
+
+export const formatRoleName = (role: string | null | undefined): string => {
+  if (!role) return '';
+  return RoleLabels[role] || role.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 };
 
 // Vendor Types

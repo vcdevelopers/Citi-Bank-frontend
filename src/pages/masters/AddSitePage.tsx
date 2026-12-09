@@ -10,29 +10,13 @@ import { buildInitialModuleState, allModuleKeys } from "@/utils/moduleAccessSect
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 
-const PROJECT_OPTIONS = ["", "HRMS", "Vibecopilot", "Vibe Connect"];
-
-const ROLE_OPTIONS = [
-  { value: 'client_admin', label: 'Organization Admin' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'facility_manager', label: 'Facility Manager' },
-  { value: 'procurement_manager', label: 'Procurement Manager' },
-  { value: 'procurement_executive', label: 'Procurement Executive' },
-  { value: 'finance_manager', label: 'Finance Manager' },
-  { value: 'finance_executive', label: 'Finance Executive' },
-  { value: 'site_engineer', label: 'Site Engineer' },
-  { value: 'store_keeper', label: 'Store Keeper' },
-  { value: 'project_head', label: 'Project Head' },
-  { value: 'cxo', label: 'CXO / Management' },
-];
+const PROJECT_OPTIONS = ["Citibank"];
 
 function normalizeProductOption(value: any) {
-  if (!value) return "";
+  if (!value) return "Citibank";
   const v = String(value).trim().toLowerCase();
-  if (v === "vibe copilot" || v === "vibecopilot") return "Vibecopilot";
-  if (v === "vibe connect") return "Vibe Connect";
-  if (v === "hrms") return "HRMS";
-  return "";
+  if (v === "citibank") return "Citibank";
+  return "Citibank";
 }
 
 interface ProvisionResult {
@@ -48,17 +32,31 @@ interface ProvisionResult {
 
 export default function AddSitePage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
 
+  const { data: dbRoles = [] } = useQuery<any[]>({
+    queryKey: ['roles'],
+    queryFn: api.getRoles,
+  });
+
   const visibleRoleOptions = useMemo(() => {
     const isSuperAdmin = user?.role === 'super_admin';
-    return ROLE_OPTIONS.filter(option => {
-      if (option.value === 'client_admin') return isSuperAdmin;
-      return true;
-    });
-  }, [user]);
+    if (Array.isArray(dbRoles) && dbRoles.length > 0) {
+      return dbRoles
+        .filter((r: any) => (r.status || 'Active') === 'Active' && r.role_name !== 'super_admin')
+        .filter((r: any) => (r.role_name === 'client_admin' ? isSuperAdmin : true))
+        .map((r: any) => ({
+          value: r.role_name,
+          label: r.role_name.replace(/_/g, ' ').replace(/\b\w/g, (c: string) => c.toUpperCase()),
+        }));
+    }
+    return [
+      { value: 'admin', label: 'Admin' },
+      { value: 'site_manager', label: 'Site Manager' }
+    ];
+  }, [user, dbRoles]);
 
   const [siteName, setSiteName] = useState("");
   const [siteCode, setSiteCode] = useState("");
@@ -79,7 +77,9 @@ export default function AddSitePage() {
   const [isSaving, setIsSaving] = useState(false);
 
   const organizationId = searchParams.get("organizationId");
-  const siteId = searchParams.get("siteId");
+  const querySiteId = searchParams.get("siteId");
+  const [createdSiteId, setCreatedSiteId] = useState<string | null>(null);
+  const siteId = querySiteId || createdSiteId;
   const isEdit = Boolean(siteId);
 
   const { data: orgs = [] } = useQuery({
@@ -127,8 +127,12 @@ export default function AddSitePage() {
   useEffect(() => {
     if (organizationId) {
       setSelectedOrgId(organizationId);
+    } else if (user?.role !== 'super_admin' && (user?.profile?.organization_id || (user as any)?.organization_id)) {
+      setSelectedOrgId(String(user?.profile?.organization_id || (user as any)?.organization_id));
+    } else if (!selectedOrgId && orgs.length === 1) {
+      setSelectedOrgId(String(orgs[0].id));
     }
-  }, [organizationId]);
+  }, [organizationId, user, orgs, selectedOrgId]);
 
   useEffect(() => {
     if (isEdit) return;
@@ -205,19 +209,45 @@ export default function AddSitePage() {
     };
 
     try {
-      // 1. Create/update site
-      let savedSite: any;
       if (isEdit && siteId) {
-        savedSite = await api.updateSite(siteId, payload);
-      } else {
-        savedSite = await api.createSite(payload);
+        // ── 1. EDIT MODE: ONLY UPDATE SITE, NEVER RE-PROVISION OR OVERRIDE PASSWORDS ──
+        await api.updateSite(siteId, payload);
+
+        queryClient.invalidateQueries({ queryKey: ["sites"] });
+        queryClient.invalidateQueries({ queryKey: ["site", siteId] });
+        queryClient.invalidateQueries({ queryKey: ["roles"] });
+        queryClient.invalidateQueries({ queryKey: ["role-module-permissions"] });
+        window.dispatchEvent(new CustomEvent('permissions-updated'));
+
+        toast({
+          title: "Site Updated",
+          description: `Site "${siteName.trim()}" updated successfully.`,
+        });
+
+        navigate(sitesListPath);
+        return;
+      }
+
+      // ── 2. CREATE MODE: CREATE NEW SITE & PROVISION INITIAL ADMIN ──
+      const savedSite = await api.createSite(payload);
+      const newSiteId = String(savedSite?.id);
+      if (newSiteId) {
+        setCreatedSiteId(newSiteId);
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set("siteId", newSiteId);
+          return next;
+        });
       }
 
       queryClient.invalidateQueries({ queryKey: ["sites"] });
+      queryClient.invalidateQueries({ queryKey: ["roles"] });
+      queryClient.invalidateQueries({ queryKey: ["role-module-permissions"] });
+      window.dispatchEvent(new CustomEvent('permissions-updated'));
 
       const siteIdForProvision = savedSite?.id;
 
-      // 2. Provision admin if contact email is provided
+      // Provision admin only on first creation if contact email is provided
       if (contactEmail.trim() && contactName.trim() && siteIdForProvision) {
         try {
           const result = await api.provisionSiteAdmin({
@@ -270,7 +300,7 @@ export default function AddSitePage() {
       } else {
         toast({
           title: 'Site saved',
-          description: isEdit ? 'Site updated successfully.' : 'New site created successfully.',
+          description: 'New site created successfully.',
         });
       }
 
@@ -304,7 +334,7 @@ export default function AddSitePage() {
     <MainLayout>
       <section className="surface add-site-page">
         <nav className="flex items-center gap-2 mb-6" aria-label="Breadcrumb">
-          <button 
+          <button
             onClick={() => navigate(-1)}
             className="flex items-center gap-1 text-slate-500 hover:text-slate-800 transition-colors font-medium"
           >
@@ -339,15 +369,15 @@ export default function AddSitePage() {
                 <h2 style={{ margin: 0, fontWeight: 700, fontSize: '16px', color: provisionResult.email_sent ? '#15803d' : '#b45309' }}>
                   {provisionResult.email_sent
                     ? (provisionResult.console_mode
-                        ? 'Admin Provisioned — Credentials in Django Terminal'
-                        : `Admin Provisioned — Welcome Email Sent to ${provisionResult.email}`)
+                      ? 'Admin Provisioned — Credentials in Django Terminal'
+                      : `Admin Provisioned — Welcome Email Sent to ${provisionResult.email}`)
                     : 'Admin Created — Email Failed, Share Credentials Manually'}
                 </h2>
                 <p style={{ margin: '4px 0 0', fontSize: '13px', color: provisionResult.email_sent ? '#166534' : '#92400e' }}>
                   {provisionResult.email_sent
                     ? (provisionResult.console_mode
-                        ? `The credentials below were printed to the Django server console. Copy and share with ${provisionResult.email}.`
-                        : `Welcome email sent. The admin can now log in and access ${provisionResult.permissions_count} module(s).`)
+                      ? `The credentials below were printed to the Django server console. Copy and share with ${provisionResult.email}.`
+                      : `Welcome email sent. The admin can now log in and access ${provisionResult.permissions_count} module(s).`)
                     : `The welcome email could not be delivered. Please copy the credentials below and share them with ${provisionResult.email}.`}
                 </p>
               </div>
@@ -472,15 +502,10 @@ export default function AddSitePage() {
                 <label>Select Product</label>
                 <select
                   className="filter-input add-site-select"
-                  value={project}
+                  value={project || "Citibank"}
                   onChange={(e) => setProject(e.target.value)}
                 >
-                  <option value="">Select a product</option>
-                  {PROJECT_OPTIONS.filter(Boolean).map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
+                  <option value="Citibank">Citibank</option>
                 </select>
               </div>
               {contextOrg?.country && contextOrg.country !== "-" ? (

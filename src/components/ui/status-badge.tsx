@@ -29,15 +29,9 @@ const statusStyles: Record<string, string> = {
   inventory_verified: 'bg-emerald-500/10 text-emerald-500',
   procurement_required: 'bg-yellow-500/10 text-yellow-500',
   stock_available: 'bg-purple-500/10 text-purple-500',
-  pending_procurement_manager: 'bg-blue-500/10 text-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.1)]',
-  pending_facility_manager: 'bg-amber-500/10 text-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.1)]',
-  pending_store_keeper: 'bg-indigo-500/10 text-indigo-500 shadow-[0_0_12px_rgba(99,102,241,0.1)]',
   published: 'bg-info/10 text-info',
   bidding_open: 'bg-info/10 text-info',
   bidding_closed: 'bg-warning/10 text-warning',
-  pending_project_head: 'bg-purple-500/10 text-purple-500 shadow-[0_0_12px_rgba(168,85,247,0.1)]',
-  pending_cxo_citi: 'bg-sky-500/10 text-sky-500 shadow-[0_0_12px_rgba(14,165,233,0.1)]',
-  pending_cxo_emb: 'bg-teal-500/10 text-teal-500 shadow-[0_0_12px_rgba(20,184,166,0.1)]',
   fully_approved: 'bg-success/10 text-success shadow-[0_0_12px_rgba(34,197,94,0.1)]',
   converted_to_rfq: 'bg-emerald-500/10 text-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.1)]',
 };
@@ -67,28 +61,46 @@ const statusLabels: Record<string, string> = {
   inventory_verified: 'Inventory Verified',
   procurement_required: 'Procurement Required',
   stock_available: 'Stock Available',
-  pending_procurement_manager: 'Pending Procurement Manager Approval',
-  pending_facility_manager: 'Pending Facility Manager Approval',
-  pending_store_keeper: 'Pending Store Keeper Approval',
   published: 'Published',
   bidding_open: 'Bidding Open',
   bidding_closed: 'Bidding Closed',
-  pending_project_head: 'Pending Project Head Approval',
-  pending_cxo_citi: 'Pending CXO Citi Approval',
-  pending_cxo_emb: 'Pending CXO EMB Approval',
   fully_approved: 'Fully Approved',
 };
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {
+  const dynamicStyle =
+    statusStyles[status] ||
+    (status?.startsWith('pending') || status?.startsWith('waiting')
+      ? 'bg-blue-500/10 text-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.1)]'
+      : 'bg-muted text-muted-foreground');
+
+  const formatDynamicStatus = (val: string) => {
+    if (!val) return '';
+    if (statusLabels[val]) return statusLabels[val];
+    if (val.startsWith('pending_parallel_')) {
+      const stage = val.replace('pending_parallel_', '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return `Pending Parallel ${stage} Approval`;
+    }
+    if (val.startsWith('waiting_parallel_')) {
+      const stage = val.replace('waiting_parallel_', '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return `Waiting Parallel ${stage} Approval`;
+    }
+    if (val.startsWith('pending_')) {
+      const stage = val.replace('pending_', '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      return `Pending ${stage} Approval`;
+    }
+    return val.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
   return (
     <span
       className={cn(
         'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium',
-        statusStyles[status] || 'bg-muted text-muted-foreground',
+        dynamicStyle,
         className
       )}
     >
-      {statusLabels[status] || status}
+      {formatDynamicStatus(status)}
     </span>
   );
 }

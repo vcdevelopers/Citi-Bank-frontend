@@ -5,9 +5,11 @@ import { api } from "@/lib/api";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Edit, Trash2, ArrowLeft } from "lucide-react";
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function SitesSetupPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const organizationId = searchParams.get("organizationId");
   const queryClient = useQueryClient();
@@ -29,18 +31,20 @@ export default function SitesSetupPage() {
 
   const loading = isLoadingSites || isLoadingOrgs;
 
+  const effectiveOrgId = organizationId || (user?.role !== 'super_admin' ? (user?.profile?.organization_id || (user as any)?.organization_id) : null);
+
   const contextOrg = useMemo(() => {
-    if (!organizationId) return null;
-    return orgs.find((o) => o.id === Number(organizationId)) || null;
-  }, [orgs, organizationId]);
+    if (!effectiveOrgId) return null;
+    return orgs.find((o) => String(o.id) === String(effectiveOrgId)) || null;
+  }, [orgs, effectiveOrgId]);
 
   const rows = useMemo(() => {
-    if (!organizationId) return sites;
-    return sites.filter((s) => s.organization === Number(organizationId));
-  }, [sites, organizationId]);
+    if (!effectiveOrgId) return sites;
+    return sites.filter((s) => String(s.organization) === String(effectiveOrgId));
+  }, [sites, effectiveOrgId]);
 
-  const newSiteHref = organizationId
-    ? `/masters/sites/new?organizationId=${encodeURIComponent(organizationId)}`
+  const newSiteHref = effectiveOrgId
+    ? `/masters/sites/new?organizationId=${encodeURIComponent(String(effectiveOrgId))}`
     : "/masters/sites/new";
 
   const filteredRows = useMemo(() => {
@@ -123,9 +127,7 @@ export default function SitesSetupPage() {
               onChange={(e) => setProjectType(e.target.value)}
             >
               <option value="all">Product Type</option>
-              <option value="Vibe Connect">Vibe Connect</option>
-              <option value="HRMS">HRMS</option>
-              <option value="Vibecopilot">Vibecopilot</option>
+              <option value="Citibank">Citibank</option>
             </select>
           </div>
         </section>

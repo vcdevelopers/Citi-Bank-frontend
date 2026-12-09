@@ -5,7 +5,7 @@ import { UserRole } from '@/types';
 
 interface PermissionRouteProps {
   children: React.ReactNode;
-  roles: UserRole[];
+  roles?: string[];
   permissionKey?: string | string[];
   action?: 'view' | 'create' | 'update' | 'delete';
 }
@@ -27,8 +27,8 @@ export function PermissionRoute({
         <div className="text-slate-700 font-mono text-sm bg-slate-100 p-3 rounded border space-y-2">
           <p><strong>Reason:</strong> {reason}</p>
           <p><strong>User Role:</strong> {user?.role}</p>
-          <p><strong>Required Roles:</strong> {roles.join(', ')}</p>
-          <p><strong>Required Permission Key:</strong> {permissionKey || 'None'}</p>
+          {roles && roles.length > 0 && <p><strong>Required Roles:</strong> {roles.join(', ')}</p>}
+          <p><strong>Required Permission Key:</strong> {Array.isArray(permissionKey) ? permissionKey.join(', ') : (permissionKey || 'None')}</p>
           <p><strong>Required Action:</strong> {action}</p>
         </div>
         <button 

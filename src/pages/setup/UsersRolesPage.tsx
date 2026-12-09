@@ -84,6 +84,11 @@ export default function UsersRolesPage() {
   // Permissions matrix states
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
   const [matrixPerms, setMatrixPerms] = useState<Record<string, Record<ActionKey, boolean>>>({});
+  const [roleOrgId, setRoleOrgId] = useState<string>("");
+
+  useEffect(() => {
+    setRoleOrgId(editingRole?.organization_id ? String(editingRole.organization_id) : "");
+  }, [editingRole]);
 
   // Queries
   const { data: roles = [], isLoading: isLoadingRoles } = useQuery({
@@ -360,28 +365,83 @@ export default function UsersRolesPage() {
     setConfirmPassword(pwd);
   };
 
-  // Filtering Roles
-  const filteredRoles = useMemo(() => {
+  // Roles belonging to the active site context (strict site isolation)
+  const siteRoles = useMemo(() => {
     return roles.filter((r: any) => {
-      const q = searchQuery.toLowerCase();
-      return (
-        r.role_name?.toLowerCase().includes(q) ||
-        r.role_code?.toLowerCase().includes(q) ||
-        r.description?.toLowerCase().includes(q)
-      );
+      if (user?.role !== 'super_admin') {
+        const uAny = user as any;
+        const userSiteId = uAny?.profile?.site_id ?? uAny?.profile?.site ?? uAny?.site_id ?? uAny?.site;
+        const rSiteId = r.site_id ?? (typeof r.site === 'object' ? r.site?.id : r.site);
+        // Strict site level isolation: normal site admin ONLY sees roles belonging to their specific site
+        if (userSiteId && rSiteId && String(rSiteId) !== String(userSiteId)) {
+          return false;
+        }
+        const userOrgId = uAny?.profile?.organization_id ?? uAny?.profile?.organization ?? uAny?.organization_id ?? uAny?.organization;
+        const rOrgId = r.organization_id ?? (typeof r.organization === 'object' ? r.organization?.id : r.organization);
+        if (userOrgId && rOrgId && String(rOrgId) !== String(userOrgId)) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [roles, searchQuery]);
+  }, [roles, user]);
 
-  // Filtering Users
-  const filteredUsers = useMemo(() => {
+  // Filtering Roles with search
+  const filteredRoles = useMemo(() => {
+    const q = (searchQuery || '').trim().toLowerCase();
+    if (!q) return siteRoles;
+    return siteRoles.filter((r: any) => (
+      (r.role_name && r.role_name.toLowerCase().includes(q)) ||
+      (r.role_code && r.role_code.toLowerCase().includes(q)) ||
+      (r.description && r.description.toLowerCase().includes(q)) ||
+      (r.access_level && r.access_level.toLowerCase().includes(q)) ||
+      (r.status && r.status.toLowerCase().includes(q))
+    ));
+  }, [siteRoles, searchQuery]);
+
+  const totalRolePages = Math.ceil(filteredRoles.length / PAGE_SIZE) || 1;
+  const safeRolePage = rolePage > totalRolePages ? 1 : rolePage;
+  const paginatedRoles = filteredRoles.slice((safeRolePage - 1) * PAGE_SIZE, safeRolePage * PAGE_SIZE);
+  const rolesToDisplay = paginatedRoles.length > 0 ? paginatedRoles : (filteredRoles.length > 0 ? filteredRoles.slice(0, PAGE_SIZE) : []);
+
+  // Users belonging to the active site context (strict site isolation)
+  const siteUsers = useMemo(() => {
     return users.filter((u: any) => {
-      const q = searchQuery.toLowerCase();
+      if (user?.role !== 'super_admin') {
+        const uAny = user as any;
+        const userSiteId = uAny?.profile?.site_id ?? uAny?.profile?.site ?? uAny?.site_id ?? uAny?.site;
+        const uSiteId = u.profile?.site_id ?? u.profile?.site ?? u.site_id ?? u.site;
+        if (userSiteId && uSiteId && String(uSiteId) !== String(userSiteId)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [users, user]);
+
+  // Filtering Users with search
+  const filteredUsers = useMemo(() => {
+    const q = (searchQuery || '').trim().toLowerCase();
+    if (!q) return siteUsers;
+    return siteUsers.filter((u: any) => {
       const name = (u.name || "").toLowerCase();
       const email = (u.email || "").toLowerCase();
       const empId = (u.profile?.employee_id || "").toLowerCase();
-      return name.includes(q) || email.includes(q) || empId.includes(q);
+      const roleName = (u.role || u.profile?.role_name || "").toLowerCase();
+      return name.includes(q) || email.includes(q) || empId.includes(q) || roleName.includes(q);
     });
-  }, [users, searchQuery]);
+  }, [siteUsers, searchQuery]);
+
+  const totalUserPages = Math.ceil(filteredUsers.length / PAGE_SIZE) || 1;
+  const safeUserPage = userPage > totalUserPages ? 1 : userPage;
+  const paginatedUsers = filteredUsers.slice((safeUserPage - 1) * PAGE_SIZE, safeUserPage * PAGE_SIZE);
+  const usersToDisplay = paginatedUsers.length > 0 ? paginatedUsers : (filteredUsers.length > 0 ? filteredUsers.slice(0, PAGE_SIZE) : []);
+
+  const siteDepts = useMemo(() => {
+    if (user?.role === 'super_admin') return departments;
+    const userSiteId = user?.profile?.site_id || user?.site_id;
+    return departments.filter((d: any) => !d.site || String(d.site) === String(userSiteId));
+  }, [departments, user]);
 
   const generatedEmpId = useMemo(() => {
     if (editingUser) return editingUser.profile?.employee_id || "";
@@ -393,11 +453,17 @@ export default function UsersRolesPage() {
   const handleRoleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    const userOrgId = user?.profile?.organization_id || user?.organization_id;
+    const userSiteId = user?.profile?.site_id || user?.site_id;
+    const isSuperAdmin = user?.role === 'super_admin';
+
     const payload: any = {
       role_name: formData.get("role_name"),
       role: formData.get("role_name"),
       role_code: formData.get("role_code"),
       department_id: formData.get("department") || null,
+      organization_id: isSuperAdmin ? (formData.get("organization_id") || null) : (userOrgId || null),
+      site_id: isSuperAdmin ? (formData.get("site_id") || null) : (userSiteId || null),
       access_level: formData.get("access_level") || null,
       dashboard_type: formData.get("dashboard_type") || null,
       can_manage_users: canManageUsers,
@@ -416,14 +482,44 @@ export default function UsersRolesPage() {
   const handleUserSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    const emailVal = String(formData.get("email") || "").trim();
+    const nameVal = String(formData.get("name") || "").trim();
+
+    if (!nameVal) {
+      toast({ title: "Validation Error", description: "Full name is required.", variant: "destructive" });
+      return;
+    }
+    if (!emailVal) {
+      toast({ title: "Validation Error", description: "Email address is required.", variant: "destructive" });
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailVal)) {
+      toast({ title: "Validation Error", description: "Please enter a valid email address.", variant: "destructive" });
+      return;
+    }
+    const isDuplicate = users.some((u: any) => 
+      u.email?.trim().toLowerCase() === emailVal.toLowerCase() && (!editingUser || String(u.id) !== String(editingUser.id))
+    );
+    if (isDuplicate) {
+      toast({ title: "Duplicate Email", description: "A user with this email address already exists.", variant: "destructive" });
+      return;
+    }
+
+    const userOrgId = user?.profile?.organization_id || user?.organization_id;
+    const userSiteId = user?.profile?.site_id || user?.site_id;
+    const isSuperAdmin = user?.role === 'super_admin';
+
     const payload: any = {
-      name: formData.get("name"),
-      email: formData.get("email"),
+      name: nameVal,
+      email: emailVal.toLowerCase(),
       role: formData.get("role") || null,
       department: formData.get("department") || null,
       department_id: formData.get("department") || null,
-      site: formData.get("site") || null,
-      site_id: formData.get("site") || null,
+      organization: isSuperAdmin ? (formData.get("organization") || null) : (userOrgId || null),
+      organization_id: isSuperAdmin ? (formData.get("organization") || null) : (userOrgId || null),
+      site: isSuperAdmin ? (formData.get("site") || null) : (userSiteId || null),
+      site_id: isSuperAdmin ? (formData.get("site") || null) : (userSiteId || null),
       employee_id: formData.get("employee_id"),
       designation: formData.get("designation"),
       mobile: formData.get("mobile"),
@@ -515,7 +611,7 @@ export default function UsersRolesPage() {
                 ? "bg-blue-600 text-white"
                 : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
                 }`}>
-                {roles.length}
+                {siteRoles.length}
               </span>
             </button>
 
@@ -532,7 +628,7 @@ export default function UsersRolesPage() {
                 ? "bg-blue-600 text-white"
                 : "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400"
                 }`}>
-                {users.length}
+                {siteUsers.length}
               </span>
             </button>
 
@@ -601,7 +697,7 @@ export default function UsersRolesPage() {
                         </td>
                       </tr>
                     ) : (
-                      filteredRoles.slice((rolePage - 1) * PAGE_SIZE, rolePage * PAGE_SIZE).map((role: any) => {
+                      rolesToDisplay.map((role: any) => {
                         const dept = departments.find(d => String(d.id) === String(role.department_id));
                         return (
                           <tr key={role.id} className="hover:bg-slate-50/30 dark:hover:bg-slate-850/10 transition-colors">
@@ -682,10 +778,10 @@ export default function UsersRolesPage() {
               {filteredRoles.length > PAGE_SIZE && (
                 <div className="p-4 border-t border-slate-200 dark:border-slate-800">
                   <DataTablePagination
-                    currentPage={rolePage}
-                    totalPages={Math.ceil(filteredRoles.length / PAGE_SIZE)}
+                    currentPage={safeRolePage}
+                    totalPages={totalRolePages}
                     onPageChange={setRolePage}
-                    onNextPage={() => setRolePage((p) => Math.min(Math.ceil(filteredRoles.length / PAGE_SIZE), p + 1))}
+                    onNextPage={() => setRolePage((p) => Math.min(totalRolePages, p + 1))}
                     onPrevPage={() => setRolePage((p) => Math.max(1, p - 1))}
                   />
                 </div>
@@ -717,7 +813,7 @@ export default function UsersRolesPage() {
                         </td>
                       </tr>
                     ) : (
-                      filteredUsers.slice((userPage - 1) * PAGE_SIZE, userPage * PAGE_SIZE).map((user: any) => {
+                      usersToDisplay.map((user: any) => {
                         const deptId = user.profile?.department;
                         const dept = departments.find(d => String(d.id) === String(deptId));
                         const initials = user.name
@@ -825,10 +921,10 @@ export default function UsersRolesPage() {
               {filteredUsers.length > PAGE_SIZE && (
                 <div className="p-4 border-t border-slate-200 dark:border-slate-800">
                   <DataTablePagination
-                    currentPage={userPage}
-                    totalPages={Math.ceil(filteredUsers.length / PAGE_SIZE)}
+                    currentPage={safeUserPage}
+                    totalPages={totalUserPages}
                     onPageChange={setUserPage}
-                    onNextPage={() => setUserPage((p) => Math.min(Math.ceil(filteredUsers.length / PAGE_SIZE), p + 1))}
+                    onNextPage={() => setUserPage((p) => Math.min(totalUserPages, p + 1))}
                     onPrevPage={() => setUserPage((p) => Math.max(1, p - 1))}
                   />
                 </div>
@@ -912,7 +1008,7 @@ export default function UsersRolesPage() {
 
         {/* Dialog for New / Edit Role */}
         <Dialog open={isRoleModalOpen} onOpenChange={setIsRoleModalOpen}>
-          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
                 {isPreviewRole ? "View Role Details" : editingRole ? "Edit Role" : "New Role"}
@@ -947,30 +1043,68 @@ export default function UsersRolesPage() {
                     <Input name="role_code" defaultValue={editingRole?.role_code || ""} placeholder="SITE_MGR" required disabled={isPreviewRole} className="text-xs bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 rounded-lg disabled:opacity-75 disabled:cursor-not-allowed uppercase" />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Organization</Label>
-                    <select name="organization_id" defaultValue={editingRole?.organization_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
-                      <option value="">Global / All Organizations</option>
-                      {organizations.map((o: any) => (
-                        <option key={o.id} value={o.id}>{o.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Site</Label>
-                    <select name="site_id" defaultValue={editingRole?.site_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
-                      <option value="">Global / All Sites</option>
-                      {sites.map((s: any) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                  </div>
+                  {user?.role === 'super_admin' ? (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Organization</Label>
+                        <select 
+                          name="organization_id" 
+                          value={roleOrgId} 
+                          onChange={(e) => setRoleOrgId(e.target.value)}
+                          disabled={isPreviewRole} 
+                          className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary truncate"
+                        >
+                          <option value="">All Organizations (Global)</option>
+                          {organizations.map((o: any) => (
+                            <option key={o.id} value={String(o.id)}>{o.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Site</Label>
+                        <select 
+                          name="site_id" 
+                          defaultValue={editingRole?.site_id || ""} 
+                          disabled={isPreviewRole} 
+                          className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary truncate"
+                        >
+                          <option value="">All Sites (Global)</option>
+                          {sites
+                            .filter((s: any) => !roleOrgId || String(s.organization) === String(roleOrgId))
+                            .map((s: any) => (
+                              <option key={s.id} value={s.id}>{s.name}</option>
+                            ))}
+                        </select>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Organization</Label>
+                        <input type="hidden" name="organization_id" value={user?.profile?.organization_id || user?.organization_id || ""} />
+                        <Input 
+                          value={user?.profile?.organization_name || user?.organization_name || "Assigned Organization"} 
+                          disabled 
+                          className="text-xs bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 font-medium cursor-not-allowed" 
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Site</Label>
+                        <input type="hidden" name="site_id" value={user?.profile?.site_id || user?.site_id || ""} />
+                        <Input 
+                          value={user?.profile?.site_name || user?.site_name || "Assigned Site"} 
+                          disabled 
+                          className="text-xs bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 font-medium cursor-not-allowed" 
+                        />
+                      </div>
+                    </>
+                  )}
 
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Department</Label>
                     <select name="department" defaultValue={editingRole?.department_id || ""} disabled={isPreviewRole} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 disabled:cursor-not-allowed transition-colors focus:border-primary">
                       <option value="">Select...</option>
-                      {departments.map((d: any) => (
+                      {siteDepts.map((d: any) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
@@ -996,6 +1130,7 @@ export default function UsersRolesPage() {
                       <option value="Admin">Administrator Dashboard</option>
                       <option value="Executive">Executive Leadership</option>
                       <option value="Field">Field Operations</option>
+                      <option value="Vendor">Vendor Dashboard</option>
                     </select>
                   </div>
                 </div>
@@ -1056,7 +1191,7 @@ export default function UsersRolesPage() {
 
         {/* Dialog for New / Edit User */}
         <Dialog open={isUserModalOpen} onOpenChange={setIsUserModalOpen}>
-          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
                 {isPreviewMode ? "View User Details" : editingUser ? "Edit User" : "New User"}
@@ -1116,7 +1251,7 @@ export default function UsersRolesPage() {
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Department</Label>
                     <select name="department" defaultValue={editingUser?.profile?.department || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
-                      {departments.map((d: any) => (
+                      {siteDepts.map((d: any) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
@@ -1131,12 +1266,12 @@ export default function UsersRolesPage() {
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Role</Label>
                     <select name="role" defaultValue={editingUser?.role || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
-                      {roles.map((r: any) => (
+                      {filteredRoles.map((r: any) => (
                         <option key={r.id} value={r.role_name}>{r.role_name}</option>
                       ))}
                     </select>
                   </div>
-                  {user?.role === 'super_admin' && (
+                  {user?.role === 'super_admin' ? (
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site / Organization</Label>
                       <select name="site" defaultValue={editingUser?.profile?.site || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
@@ -1146,6 +1281,17 @@ export default function UsersRolesPage() {
                         ))}
                       </select>
                     </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site / Organization</Label>
+                      <input type="hidden" name="site" value={user?.profile?.site_id || user?.site_id || ""} />
+                      <input type="hidden" name="organization" value={user?.profile?.organization_id || user?.organization_id || ""} />
+                      <Input 
+                        value={`${user?.profile?.site_name || user?.site_name || "Assigned Site"} (${user?.profile?.organization_name || user?.organization_name || "Organization"})`} 
+                        disabled 
+                        className="text-xs bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 font-medium cursor-not-allowed" 
+                      />
+                    </div>
                   )}
                 </div>
 
@@ -1154,7 +1300,7 @@ export default function UsersRolesPage() {
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Reporting Manager</Label>
                     <select name="reporting_manager" defaultValue={editingUser?.profile?.reporting_manager || ""} disabled={isPreviewMode} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 px-3 py-1 text-xs outline-none font-medium text-slate-700 disabled:opacity-75 disabled:cursor-not-allowed">
                       <option value="">Select...</option>
-                      {users.filter(u => u.id !== editingUser?.id).map((u: any) => (
+                      {filteredUsers.filter(u => u.id !== editingUser?.id).map((u: any) => (
                         <option key={u.id} value={u.id}>{u.name}</option>
                       ))}
                     </select>

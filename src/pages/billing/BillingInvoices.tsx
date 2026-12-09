@@ -298,7 +298,7 @@ export default function BillingInvoices() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
-            {canCreate && user && user.role !== 'finance_manager' && (
+            {canCreate && (
               <Button onClick={() => document.getElementById('invoice-import-input')?.click()}>
                 <Upload className="h-4 w-4 mr-2" />
                 Upload Invoice
@@ -525,7 +525,7 @@ export default function BillingInvoices() {
                                         <CheckCircle2 className="h-4 w-4 mr-2 text-success" />
                                         Verify Invoice
                                       </DropdownMenuItem>
-                                      {user && (user.role === 'finance_manager' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role)) && (
+                                      {(canApprove || user?.role === 'super_admin') && (
                                         <DropdownMenuItem onClick={async () => {
                                           try {
                                             const token = localStorage.getItem('campusspend_token');

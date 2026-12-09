@@ -58,6 +58,8 @@ export default function VendorMaster() {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [selectedVendor, setSelectedVendor] = useState<Vendor | null>(null);
+  const [resetPasswordVendor, setResetPasswordVendor] = useState<Vendor | null>(null);
+  const [customPassword, setCustomPassword] = useState('');
   const [editingVendor, setEditingVendor] = useState<any | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
@@ -257,12 +259,16 @@ export default function VendorMaster() {
     }
   };
 
-  const handleResetPassword = async (vendorId: string) => {
+  const handleResetPassword = async (vendorId: string, passwordToSet?: string) => {
     try {
       const token = localStorage.getItem('campusspend_token');
       const res = await fetch(`${(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'production' ? 'https://procurement.vibesandbox.live' : 'http://localhost:8000'))}/api/vendors/${vendorId}/reset-password/`, {
         method: 'POST',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ password: passwordToSet || undefined }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -467,8 +473,14 @@ export default function VendorMaster() {
                     <tr key={vendor.id} className="border-b hover:bg-muted/50 transition-colors">
                       <td className="py-4 px-4">
                         <div>
-                          <p className="font-medium">{vendor.name}</p>
-                          <p className="text-xs text-muted-foreground">{vendor.id} • GST: {vendor.gstNumber}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium">{vendor.name}</p>
+                            {vendor.is_universal_vendor || vendor.isUniversalVendor ? (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-medium">Universal</span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-medium">{vendor.site_name || 'Site-Specific'}</span>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td className="py-4 px-4">
@@ -530,7 +542,10 @@ export default function VendorMaster() {
                             variant="ghost"
                             size="icon"
                             title="Reset Password"
-                            onClick={() => handleResetPassword(vendor.id)}
+                            onClick={() => {
+                              setCustomPassword('');
+                              setResetPasswordVendor(vendor);
+                            }}
                             className="h-8 w-8 text-warning"
                           >
                             <RefreshCw className="h-4 w-4" />
@@ -554,7 +569,10 @@ export default function VendorMaster() {
                                 <Send className="h-4 w-4 mr-2" />
                                 Resend Credentials
                               </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleResetPassword(vendor.id)}>
+                              <DropdownMenuItem onClick={() => {
+                                setCustomPassword('');
+                                setResetPasswordVendor(vendor);
+                              }}>
                                 <RefreshCw className="h-4 w-4 mr-2" />
                                 Reset Password
                               </DropdownMenuItem>
@@ -605,6 +623,45 @@ export default function VendorMaster() {
           </DialogContent>
         </Dialog>
 
+        {/* Reset Password Dialog */}
+        <Dialog open={!!resetPasswordVendor} onOpenChange={(open) => !open && setResetPasswordVendor(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Reset Vendor Password</DialogTitle>
+              <DialogDescription>
+                Manually set a new password for {resetPasswordVendor?.name} ({resetPasswordVendor?.email}), or leave blank to use default (Demo@123).
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <Label htmlFor="manual-vendor-password">New Password</Label>
+                <Input
+                  id="manual-vendor-password"
+                  type="text"
+                  placeholder="Enter new password (or leave blank for Demo@123)"
+                  value={customPassword}
+                  onChange={(e) => setCustomPassword(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setResetPasswordVendor(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={async () => {
+                    if (!resetPasswordVendor) return;
+                    const vId = resetPasswordVendor.id;
+                    setResetPasswordVendor(null);
+                    await handleResetPassword(vId, customPassword.trim() || undefined);
+                  }}
+                >
+                  Set Password &amp; Reset
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+
         {/* Edit Vendor Dialog */}
         <Dialog open={!!editingVendor} onOpenChange={(open) => !open && setEditingVendor(null)}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -633,6 +690,8 @@ export default function VendorMaster() {
 }
 
 function VendorForm({ vendor, dynamicCategories, onClose, onSuccess }: { vendor?: any; dynamicCategories: string[]; onClose: () => void; onSuccess: () => void }) {
+  const { user } = useAuth();
+  const isSuperAdmin = user?.role === 'super_admin';
   const [selectedTowers, setSelectedTowers] = useState<string[]>(vendor?.approvedTowers || vendor?.approved_towers || []);
   const [name, setName] = useState(vendor?.name || '');
   const [type, setType] = useState(vendor?.type || '');
@@ -666,7 +725,7 @@ function VendorForm({ vendor, dynamicCategories, onClose, onSuccess }: { vendor?
         id: vendor?.id || `V${Date.now()}`,
         name,
         type,
-        category: isUniversal ? 'universal' : category,
+        category: (isSuperAdmin && isUniversal) ? 'universal' : category,
         contact_person: contactPerson,
         email,
         phone,
@@ -674,6 +733,7 @@ function VendorForm({ vendor, dynamicCategories, onClose, onSuccess }: { vendor?
         pan,
         msme_status: msme,
         is_universal_vendor: isUniversal,
+        site_id: (user as any)?.site_id || (user as any)?.site || vendor?.site || undefined,
         bank_name: bankName,
         account_number: accountNumber,
         ifsc,
@@ -816,7 +876,7 @@ function VendorForm({ vendor, dynamicCategories, onClose, onSuccess }: { vendor?
           </div>
           <div className="flex items-center space-x-2">
             <Checkbox id="universal" checked={isUniversal} onCheckedChange={(checked) => setIsUniversal(!!checked)} />
-            <Label htmlFor="universal">Is Universal Vendor (Bids on all categories)</Label>
+            <Label htmlFor="universal">Universal Vendor (Available across all sites)</Label>
           </div>
         </div>
       </div>

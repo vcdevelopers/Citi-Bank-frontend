@@ -265,14 +265,9 @@ export function Header() {
 
       {/* Right side */}
       <div className="flex items-center gap-4 ml-auto">
-        {/* Quick Stats Badge + Bell — hidden for super_admin */}
+        {/* Notifications Bell — hidden for super_admin */}
         {user.role !== 'super_admin' && (
           <>
-            <Badge variant="outline" className="hidden sm:flex gap-2 py-1.5">
-              <span className="text-muted-foreground">Pending:</span>
-              <span className="font-semibold text-warning">{pendingCount} Approvals</span>
-            </Badge>
-
             {/* Notifications */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -374,13 +369,11 @@ export function Header() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="flex items-center gap-2 px-2">
-              <Avatar className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
-                {user.avatar ? (
+              {user.avatar && (
+                <Avatar className="h-8 w-8 border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
                   <AvatarImage src={user.avatar} alt={user.name} />
-                ) : (
-                  <AvatarFallback className="bg-transparent text-transparent" />
-                )}
-              </Avatar>
+                </Avatar>
+              )}
               <div className="hidden md:flex flex-col items-start">
                 <span className="text-sm font-medium">{user.name}</span>
               </div>

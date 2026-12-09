@@ -14,91 +14,7 @@ interface ModuleItem {
   starred?: boolean;
 }
 
-interface ModuleSection {
-  id: string;
-  title: string;
-  items: ModuleItem[];
-}
-
-const MODULE_ACCESS_SECTIONS: ModuleSection[] = [
-  {
-    id: "dashboard",
-    title: "Dashboard",
-    items: [
-      { key: "reports:dashboard", label: "Overview", starred: true }
-    ]
-  },
-  {
-    id: "procurement",
-    title: "Procurement",
-    items: [
-      { key: "procurement:indents", label: "Indents", starred: true },
-      { key: "procurement:rfqs", label: "RFQs" },
-      { key: "procurement:rfqs_comparison", label: "Quotation Comparison" },
-      { key: "procurement:rfqs_vendor", label: "Tendering & Bidding" },
-      { key: "procurement:rfqs_quote", label: "Submit Quotation" },
-      { key: "procurement:orders", label: "Purchase Orders" },
-      { key: "procurement:vendors", label: "Vendors" },
-      { key: "procurement:approvals", label: "Approvals" }
-    ]
-  },
-  {
-    id: "inventory",
-    title: "Inventory",
-    items: [
-      { key: "procurement:items", label: "Item Master" },
-      { key: "procurement:inventory_master", label: "Inventory Settings" },
-      { key: "procurement:inventory", label: "Stock Ledger", starred: true },
-      { key: "procurement:inspections", label: "Quality Inspection" },
-      { key: "procurement:grn", label: "GRN Entry" },
-      { key: "procurement:inventory_issue", label: "Issue To Site (GDN)" },
-      { key: "procurement:inventory_transfer", label: "Stock Transfer" },
-      { key: "procurement:inventory_disposal", label: "Scrap Disposal" },
-      { key: "procurement:inventory_rtv", label: "Return To Vendor" }
-    ]
-  },
-  {
-    id: "qc_execution",
-    title: "QC & Execution",
-    items: [
-      { key: "procurement:qc_checklists", label: "Quality Inspection", starred: true }
-    ]
-  },
-  {
-    id: "finance_billing",
-    title: "Finance & Billing",
-    items: [
-      { key: "procurement:billing", label: "Invoices", starred: true },
-      { key: "procurement:billing_approvals", label: "Finance Approvals" },
-      { key: "procurement:payment_proposals", label: "Payment Proposals" },
-      { key: "procurement:payments", label: "Payments" },
-      { key: "procurement:budgets", label: "Budgets" }
-    ]
-  },
-  {
-    id: "reports_analytics",
-    title: "Reports & Analytics",
-    items: [
-      { key: "reports:reports", label: "Spend Analytics" },
-      { key: "reports:inventory_reports", label: "Inventory Reports" },
-      { key: "reports:invoice_reports", label: "Invoice Reports" },
-      { key: "reports:audit_reports", label: "Audit Reports" },
-      { key: "reports:ai", label: "AI Recommendations" }
-    ]
-  },
-  {
-    id: "setup_admin",
-    title: "Setup & Administration",
-    items: [
-      { key: "core:branding", label: "Branding", starred: true },
-      { key: "core:users", label: "Users & Roles" },
-      { key: "core:settings", label: "Role Permissions" },
-      { key: "core:workflows", label: "Approval Workflows" },
-      { key: "core:departments", label: "Departments" },
-      { key: "core:documentation", label: "System Config" }
-    ]
-  }
-];
+import { MODULE_ACCESS_SECTIONS, ModuleSection } from "@/utils/moduleAccessSections";
 
 const ACTION_KEYS = ["view", "create", "modify", "delete"] as const;
 type ActionKey = typeof ACTION_KEYS[number];
@@ -108,6 +24,23 @@ function blankPermissions() {
 }
 
 import { MainLayout } from "@/components/layout/MainLayout";
+interface RoleItem {
+  id: number | string;
+  role_name: string;
+  access_level?: string;
+}
+
+interface RolePermItem {
+  id?: number | string;
+  role: number | string;
+  module_key: string;
+  can_view?: boolean;
+  can_create?: boolean;
+  can_edit?: boolean;
+  can_delete?: boolean;
+  can_approve?: boolean;
+}
+
 export default function SuperAdminPermissions() {
   const queryClient = useQueryClient();
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
@@ -117,32 +50,66 @@ export default function SuperAdminPermissions() {
   const [selectedOrgId, setSelectedOrgId] = useState<string>("");
   const [selectedSiteId, setSelectedSiteId] = useState<string>("");
 
-  const { data: organizations = [] } = useQuery({
+  const { data: organizations = [] } = useQuery<{ id: number | string; name: string }[]>({
     queryKey: ["organizations"],
-    queryFn: api.getOrganizations,
+    queryFn: () => api.getOrganizations(),
   });
 
-  const { data: sites = [] } = useQuery({
+  const { data: sites = [] } = useQuery<{ id: number | string; name: string; organization?: number | string }[]>({
     queryKey: ["sites"],
-    queryFn: api.getSites,
+    queryFn: () => api.getSites(),
   });
 
-  const filteredSites = selectedOrgId ? sites.filter((s: any) => String(s.organization) === String(selectedOrgId)) : sites;
+  const filteredSites = selectedOrgId ? sites.filter((s) => String(s.organization) === String(selectedOrgId)) : sites;
 
   // Queries
-  const { data: roles = [], isLoading: isLoadingRoles } = useQuery({
+  const { data: roles = [], isLoading: isLoadingRoles } = useQuery<RoleItem[]>({
     queryKey: ["roles", selectedOrgId, selectedSiteId],
     queryFn: () => api.getRoles({ organization_id: selectedOrgId, site_id: selectedSiteId }),
   });
 
-  const { data: permissionsList = [], isLoading: isLoadingPerms } = useQuery({
+  const { data: permissionsList = [], isLoading: isLoadingPerms } = useQuery<RolePermItem[]>({
     queryKey: ["role-module-permissions"],
-    queryFn: api.getRoleModulePermissions,
+    queryFn: () => api.getRoleModulePermissions(),
   });
 
   const selectedRole = useMemo(() => {
-    return roles.find(r => String(r.id) === String(selectedRoleId)) || null;
+    return (roles as RoleItem[]).find(r => String(r.id) === String(selectedRoleId)) || null;
   }, [roles, selectedRoleId]);
+
+  const activeSite = useMemo(() => {
+    const siteId = selectedSiteId || (selectedRole as any)?.site;
+    if (siteId) {
+      return (sites as any[]).find(s => String(s.id) === String(siteId)) || null;
+    }
+    return null;
+  }, [selectedSiteId, selectedRole, sites]);
+
+  const activeModuleSections = useMemo(() => {
+    const siteConfig = activeSite?.module_configuration;
+    if (!siteConfig || typeof siteConfig !== 'object' || Object.keys(siteConfig).length === 0) {
+      return MODULE_ACCESS_SECTIONS;
+    }
+    return MODULE_ACCESS_SECTIONS.map((section) => {
+      const allowedItems = section.items.filter((item) => {
+        const shortKey = item.key.includes(':') ? item.key.split(':')[1] : item.key;
+        if (siteConfig[item.key] === false || siteConfig[shortKey] === false) {
+          return false;
+        }
+        if (item.key in siteConfig) {
+          return siteConfig[item.key] === true;
+        }
+        if (shortKey in siteConfig) {
+          return siteConfig[shortKey] === true;
+        }
+        return true;
+      });
+      return {
+        ...section,
+        items: allowedItems,
+      };
+    }).filter((section) => section.items.length > 0);
+  }, [activeSite]);
 
   // Sync state from database permissions list when selected role changes
   useEffect(() => {
@@ -152,10 +119,10 @@ export default function SuperAdminPermissions() {
     }
 
     const loadedPerms: Record<string, Record<ActionKey, boolean>> = {};
-    MODULE_ACCESS_SECTIONS.forEach((section) => {
+    activeModuleSections.forEach((section) => {
       section.items.forEach((item) => {
-        const matched = permissionsList.find(
-          (p: any) => String(p.role) === String(selectedRoleId) && p.module_key === item.key
+        const matched = (permissionsList as RolePermItem[]).find(
+          (p) => String(p.role) === String(selectedRoleId) && p.module_key === item.key
         );
 
         loadedPerms[item.key] = {
@@ -171,63 +138,24 @@ export default function SuperAdminPermissions() {
 
     // Default open all groups
     const defaultOpen: Record<string, boolean> = {};
-    MODULE_ACCESS_SECTIONS.forEach((group) => {
+    activeModuleSections.forEach((group) => {
       defaultOpen[group.title] = true;
     });
     setOpenGroups(defaultOpen);
-  }, [selectedRoleId, permissionsList]);
+  }, [selectedRoleId, permissionsList, activeModuleSections]);
 
   // Batch Save Mutation
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!selectedRoleId) return;
-      
-      const entries = Object.entries(permissions);
-      for (const [moduleKey, perm] of entries) {
-        const existing = permissionsList.find(
-          (p: any) => String(p.role) === String(selectedRoleId) && p.module_key === moduleKey
-        );
-
-        const payload = {
-          can_view: perm.view,
-          can_create: perm.create,
-          can_edit: perm.modify,
-          can_delete: perm.delete,
-          can_approve: perm.modify // fallback mapping
-        };
-
-        if (existing) {
-          const changed =
-            existing.can_view !== payload.can_view ||
-            existing.can_create !== payload.can_create ||
-            existing.can_edit !== payload.can_edit ||
-            existing.can_delete !== payload.can_delete;
-
-          if (changed) {
-            await api.updateRoleModulePermission(existing.id, {
-              ...payload,
-              role: Number(selectedRoleId),
-              module_key: moduleKey
-            });
-          }
-        } else {
-          const hasAny = perm.view || perm.create || perm.modify || perm.delete;
-          if (hasAny) {
-            await api.saveRoleModulePermission({
-              role: Number(selectedRoleId),
-              module_key: moduleKey,
-              ...payload
-            });
-          }
-        }
-      }
-      return true;
+      return api.bulkSaveRoleModulePermissions(selectedRoleId, permissions);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["role-module-permissions"] });
+      window.dispatchEvent(new Event('permissions-updated'));
       toast({ title: "Success", description: "Permissions saved successfully." });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Error", description: err.message || "Failed to save permissions.", variant: "destructive" });
     }
   });
@@ -321,7 +249,7 @@ export default function SuperAdminPermissions() {
   const toggleColumnAll = (action: ActionKey, enabled: boolean) => {
     setPermissions((prev) => {
       const next = { ...prev };
-      MODULE_ACCESS_SECTIONS.forEach((group) => {
+      activeModuleSections.forEach((group) => {
         group.items.forEach((feature) => {
           next[feature.key] = {
             ...(next[feature.key] || { view: false, create: false, modify: false, delete: false }),
@@ -334,12 +262,12 @@ export default function SuperAdminPermissions() {
   };
 
   const isColumnAllChecked = (action: ActionKey) => {
-    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    const allItems = activeModuleSections.flatMap((g) => g.items);
     return allItems.length > 0 && allItems.every((feature) => !!permissions[feature.key]?.[action]);
   };
 
   const isColumnIndeterminate = (action: ActionKey) => {
-    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    const allItems = activeModuleSections.flatMap((g) => g.items);
     const anyChecked = allItems.some((feature) => !!permissions[feature.key]?.[action]);
     return anyChecked && !isColumnAllChecked(action);
   };
@@ -348,7 +276,7 @@ export default function SuperAdminPermissions() {
   const toggleSelectAllModules = (enabled: boolean) => {
     setPermissions((prev) => {
       const next = { ...prev };
-      MODULE_ACCESS_SECTIONS.forEach((group) => {
+      activeModuleSections.forEach((group) => {
         group.items.forEach((feature) => {
           next[feature.key] = {
             view: enabled,
@@ -363,7 +291,7 @@ export default function SuperAdminPermissions() {
   };
 
   const isAllModulesChecked = () => {
-    const allItems = MODULE_ACCESS_SECTIONS.flatMap((g) => g.items);
+    const allItems = activeModuleSections.flatMap((g) => g.items);
     return allItems.length > 0 && allItems.every((feature) => isRowAllChecked(feature.key));
   };
 
@@ -374,9 +302,10 @@ export default function SuperAdminPermissions() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["role-module-permissions"] });
+      window.dispatchEvent(new Event('permissions-updated'));
       toast({ title: "Success", description: "App routes synced and permissions granted successfully." });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Error", description: err.message || "Failed to sync app routes.", variant: "destructive" });
     }
   });
@@ -418,7 +347,7 @@ export default function SuperAdminPermissions() {
                       className="h-9 w-48 rounded-md border border-slate-250 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 text-xs outline-none font-semibold text-slate-800 dark:text-slate-200"
                     >
                       <option value="">All Sites</option>
-                      {filteredSites.map((s: any) => (
+                      {filteredSites.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
                     </select>
@@ -433,7 +362,7 @@ export default function SuperAdminPermissions() {
                         className="h-9 w-48 rounded-md border border-slate-250 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 text-xs outline-none font-semibold text-slate-800 dark:text-slate-200"
                       >
                         <option value="">Select role...</option>
-                        {roles.map((r: any) => (
+                        {roles.map((r) => (
                           <option key={r.id} value={r.id}>{r.role_name}</option>
                         ))}
                       </select>
@@ -464,21 +393,21 @@ export default function SuperAdminPermissions() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   <Button
                     onClick={() => syncMutation.mutate()}
                     disabled={!selectedRoleId || syncMutation.isPending}
                     variant="outline"
-                    className="w-36 text-xs font-semibold h-9 border-slate-200 dark:border-slate-800"
+                    className="w-40 text-xs font-bold h-9 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-700 shadow-sm opacity-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Settings className="mr-1.5 h-4 w-4" /> {syncMutation.isPending ? "Syncing..." : "Sync App Routes"}
+                    <Settings className="mr-1.5 h-4 w-4 text-slate-600 dark:text-slate-300" /> {syncMutation.isPending ? "Syncing..." : "Sync App Routes"}
                   </Button>
                   <Button
                     onClick={() => saveMutation.mutate()}
                     disabled={!selectedRoleId || saveMutation.isPending}
-                    className="w-36 bg-primary hover:bg-primary/90 text-white text-xs font-semibold h-9 rounded-lg"
+                    className="w-40 text-xs font-bold h-9 bg-blue-600 hover:bg-blue-700 text-white shadow-sm rounded-lg opacity-100 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    <Save className="mr-1.5 h-4 w-4" /> {saveMutation.isPending ? "Saving..." : "Save Changes"}
+                    <Save className="mr-1.5 h-4 w-4 text-white" /> {saveMutation.isPending ? "Saving..." : "Save Changes"}
                   </Button>
                 </div>
               </div>
@@ -506,7 +435,7 @@ export default function SuperAdminPermissions() {
                                 checked={isAllModulesChecked()}
                                 ref={(el) => {
                                   if (el) {
-                                    const anyChecked = MODULE_ACCESS_SECTIONS.flatMap(g => g.items).some(f => {
+                                    const anyChecked = activeModuleSections.flatMap(g => g.items).some(f => {
                                       const p = permissions[f.key];
                                       return p && (p.view || p.create || p.modify || p.delete);
                                     });
@@ -558,7 +487,7 @@ export default function SuperAdminPermissions() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                      {MODULE_ACCESS_SECTIONS.flatMap((group) => {
+                      {activeModuleSections.flatMap((group) => {
                         const isOpen = !!openGroups[group.title];
                         const parentRow = (
                           <tr key={`${group.id}-parent`} className="bg-slate-50/50 hover:bg-slate-50/70 dark:bg-slate-950/20 dark:hover:bg-slate-950/30 border-b border-slate-200/50">

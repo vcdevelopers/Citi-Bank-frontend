@@ -78,6 +78,11 @@ export default function SuperAdminUsersRoles() {
   // Permissions matrix states
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
   const [matrixPerms, setMatrixPerms] = useState<Record<string, Record<ActionKey, boolean>>>({});
+  const [roleOrgId, setRoleOrgId] = useState<string>("");
+
+  useEffect(() => {
+    setRoleOrgId(editingRole?.organization_id ? String(editingRole.organization_id) : "");
+  }, [editingRole]);
 
   // Queries
   const { data: roles = [], isLoading: isLoadingRoles } = useQuery({
@@ -423,9 +428,33 @@ export default function SuperAdminUsersRoles() {
   const handleUserSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    const emailVal = String(formData.get("email") || "").trim();
+    const nameVal = String(formData.get("name") || "").trim();
+
+    if (!nameVal) {
+      toast({ title: "Validation Error", description: "Full name is required.", variant: "destructive" });
+      return;
+    }
+    if (!emailVal) {
+      toast({ title: "Validation Error", description: "Email address is required.", variant: "destructive" });
+      return;
+    }
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailVal)) {
+      toast({ title: "Validation Error", description: "Please enter a valid email address.", variant: "destructive" });
+      return;
+    }
+    const isDuplicate = users.some((u: any) => 
+      u.email?.trim().toLowerCase() === emailVal.toLowerCase() && (!editingUser || String(u.id) !== String(editingUser.id))
+    );
+    if (isDuplicate) {
+      toast({ title: "Duplicate Email", description: "A user with this email address already exists.", variant: "destructive" });
+      return;
+    }
+
     const payload: any = {
-      name: formData.get("name"),
-      email: formData.get("email"),
+      name: nameVal,
+      email: emailVal.toLowerCase(),
       role: formData.get("role") || null,
       department: formData.get("department") || null,
       department_id: formData.get("department") || null,
@@ -953,7 +982,7 @@ export default function SuperAdminUsersRoles() {
 
         {/* Dialog for New / Edit Role */}
         <Dialog open={isRoleModalOpen} onOpenChange={setIsRoleModalOpen}>
-          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
                 {editingRole ? "Edit Role" : "New Role"}
@@ -986,27 +1015,40 @@ export default function SuperAdminUsersRoles() {
 
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Organization</Label>
-                    <select name="organization_id" defaultValue={editingRole?.organization_id || ""} disabled={isPreviewMode} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary">
+                    <select 
+                      name="organization_id" 
+                      value={roleOrgId} 
+                      onChange={(e) => setRoleOrgId(e.target.value)}
+                      disabled={isPreviewMode} 
+                      className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary"
+                    >
                       <option value="">Global / All Organizations</option>
                       {organizations.map((o: any) => (
-                        <option key={o.id} value={o.id}>{o.name}</option>
+                        <option key={o.id} value={String(o.id)}>{o.name}</option>
                       ))}
                     </select>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Site</Label>
-                    <select name="site_id" defaultValue={editingRole?.site_id || ""} disabled={isPreviewMode} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary">
+                    <select 
+                      name="site_id" 
+                      defaultValue={editingRole?.site_id || ""} 
+                      disabled={isPreviewMode} 
+                      className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary"
+                    >
                       <option value="">Global / All Sites</option>
-                      {sites.map((s: any) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
+                      {sites
+                        .filter((s: any) => !roleOrgId || String(s.organization) === String(roleOrgId))
+                        .map((s: any) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
                     </select>
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Department <span className="text-primary">*</span></Label>
-                    <select name="department" required defaultValue={editingRole?.department_id || ""} disabled={isPreviewMode} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-3 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary">
-                      <option value="">Select...</option>
+                    <Label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Department</Label>
+                    <select name="department" defaultValue={editingRole?.department_id || ""} disabled={isPreviewMode} className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1 text-xs outline-none text-slate-800 dark:text-slate-200 disabled:opacity-75 transition-colors focus:border-primary">
+                      <option value="">General / All Departments</option>
                       {departments.map((d: any) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
@@ -1033,6 +1075,7 @@ export default function SuperAdminUsersRoles() {
                       <option value="Admin">Administrator Dashboard</option>
                       <option value="Executive">Executive Leadership</option>
                       <option value="Field">Field Operations</option>
+                      <option value="Vendor">Vendor Dashboard</option>
                     </select>
                   </div>
                 </div>
@@ -1093,7 +1136,7 @@ export default function SuperAdminUsersRoles() {
 
         {/* Dialog for New / Edit User */}
         <Dialog open={isUserModalOpen} onOpenChange={setIsUserModalOpen}>
-          <DialogContent className="max-w-md max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
+          <DialogContent className="max-w-lg max-h-[88vh] overflow-y-auto bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 rounded-xl">
             <DialogHeader>
               <DialogTitle className="text-base font-bold text-slate-900 dark:text-white">
                 {editingUser ? "Edit User" : "New User"}

@@ -20,7 +20,27 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(errorText || `Request failed with status ${response.status}`);
+    let message = errorText;
+    try {
+      const errObj = JSON.parse(errorText);
+      if (errObj.error?.message) {
+        message = errObj.error.message;
+      } else if (errObj.error?.details && Array.isArray(errObj.error.details) && errObj.error.details.length > 0) {
+        message = errObj.error.details.map((d: any) => d.message).join(' ');
+      } else if (typeof errObj.error === 'string') {
+        message = errObj.error;
+      } else if (errObj.message) {
+        message = errObj.message;
+      } else if (typeof errObj === 'object') {
+        const firstKey = Object.keys(errObj)[0];
+        if (firstKey && Array.isArray(errObj[firstKey]) && errObj[firstKey].length > 0) {
+          message = errObj[firstKey][0];
+        }
+      }
+    } catch {}
+    const err = new Error(message || `Request failed with status ${response.status}`);
+    (err as any).status = response.status;
+    throw err;
   }
 
   if (response.status === 204) {
@@ -132,6 +152,10 @@ export const api = {
 
   // Role Module Permissions
   getRoleModulePermissions: () => request<any[]>('/api/role-module-permissions/'),
+  bulkSaveRoleModulePermissions: (role_id: string | number, permissions: Record<string, any>) => request<any>('/api/role-module-permissions/bulk-save/', {
+    method: 'POST',
+    body: JSON.stringify({ role_id, permissions })
+  }),
   saveRoleModulePermission: (data: any) => request<any>('/api/role-module-permissions/', {
     method: 'POST',
     body: JSON.stringify(data)

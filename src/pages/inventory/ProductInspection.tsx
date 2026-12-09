@@ -12,6 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Plus, Search, Filter, ClipboardCheck, Clock, CheckCircle, Eye } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
+import { WorkflowContainer } from '@/components/workflow/WorkflowContainer';
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 
 interface Inspection {
@@ -27,6 +29,8 @@ interface Inspection {
 
 export default function ProductInspection() {
   const { token, user } = useAuth();
+  const { canCreate, canEdit, canApprove } = usePermissions('procurement:qc');
+  const canCompleteQC = canEdit || canApprove;
   const [inspections, setInspections] = useState<Inspection[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -64,21 +68,23 @@ export default function ProductInspection() {
             <h1 className="text-3xl font-bold text-foreground">Quality Inspection</h1>
             <p className="text-muted-foreground">Log incoming materials and perform QC to generate GRN</p>
           </div>
-          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="h-4 w-4 mr-2" />
-                Inspect Delivery
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Inspect Incoming Delivery</DialogTitle>
-                <DialogDescription>Record quantities received and quality control results.</DialogDescription>
-              </DialogHeader>
-              <CreateInspectionForm onClose={() => setIsCreateOpen(false)} onSuccess={fetchInspections} />
-            </DialogContent>
-          </Dialog>
+          {canCreate && (
+            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Inspect Delivery
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Inspect Incoming Delivery</DialogTitle>
+                  <DialogDescription>Record quantities received and quality control results.</DialogDescription>
+                </DialogHeader>
+                <CreateInspectionForm onClose={() => setIsCreateOpen(false)} onSuccess={fetchInspections} />
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
 
         <Tabs defaultValue="pending" className="space-y-4">
@@ -101,13 +107,13 @@ export default function ProductInspection() {
 
           <TabsContent value="pending">
             <InspectionTable 
-              inspections={filteredInspections.filter(i => i.status === 'pending')} 
-              onProcess={setSelectedInspection}
+              inspections={filteredInspections.filter(i => i.status === 'pending' || i.status?.startsWith('pending_'))} 
+              onProcess={canCompleteQC ? setSelectedInspection : undefined}
             />
           </TabsContent>
           <TabsContent value="completed">
             <InspectionTable 
-              inspections={filteredInspections.filter(i => i.status === 'completed')} 
+              inspections={filteredInspections.filter(i => i.status === 'completed' || i.status === 'approved')} 
             />
           </TabsContent>
         </Tabs>
@@ -124,6 +130,13 @@ export default function ProductInspection() {
                 onClose={() => setSelectedInspection(null)} 
                 onSuccess={() => { setSelectedInspection(null); fetchInspections(); }}
               />
+              <div className="mt-4 pt-4 border-t">
+                <WorkflowContainer
+                  module="inspections"
+                  entityId={selectedInspection.id}
+                  onWorkflowUpdate={() => { setSelectedInspection(null); fetchInspections(); }}
+                />
+              </div>
             </DialogContent>
           </Dialog>
         )}
@@ -173,9 +186,9 @@ function InspectionTable({ inspections, onProcess }: { inspections: Inspection[]
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {ins.status === 'pending' && onProcess && (
+                    {(ins.status === 'pending' || ins.status?.startsWith('pending_')) && onProcess && (
                       <Button variant="outline" size="sm" onClick={() => onProcess(ins)}>
-                        Complete QC
+                        Complete QC / Approve
                       </Button>
                     )}
                   </TableCell>
@@ -264,7 +277,7 @@ function CreateInspectionForm({ onClose, onSuccess }: { onClose: () => void; onS
           po_id: selectedPoId,
           received_date: receivedDate,
           challan_number: challanNumber,
-          inspector_name: user?.name || 'Store Keeper',
+          inspector_name: user?.name || user?.email || 'Authorized Inspector',
           items
         })
       });

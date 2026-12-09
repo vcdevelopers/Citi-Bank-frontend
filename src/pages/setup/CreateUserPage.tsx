@@ -9,9 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { ChevronRight, ArrowLeft } from "lucide-react";
 
 export default function CreateUserPage() {
+  const { user } = useAuth();
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -41,6 +43,28 @@ export default function CreateUserPage() {
     queryKey: ["sites"],
     queryFn: api.getSites,
   });
+
+  const userOrgId = user?.profile?.organization_id || user?.organization_id;
+  const userSiteId = user?.profile?.site_id || user?.site_id;
+  const isSuperAdmin = user?.role === 'super_admin';
+
+  const siteDepts = useMemo(() => {
+    if (isSuperAdmin) return departments;
+    return departments.filter((d: any) => !d.site || String(d.site) === String(userSiteId));
+  }, [departments, isSuperAdmin, userSiteId]);
+
+  const siteRoles = useMemo(() => {
+    if (isSuperAdmin) return roles;
+    return roles.filter((r: any) => !r.site_id || String(r.site_id) === String(userSiteId));
+  }, [roles, isSuperAdmin, userSiteId]);
+
+  const siteUsers = useMemo(() => {
+    if (isSuperAdmin) return users;
+    return users.filter((u: any) => {
+      const uSiteId = u.profile?.site_id || u.profile?.site || u.site_id;
+      return !uSiteId || String(uSiteId) === String(userSiteId);
+    });
+  }, [users, isSuperAdmin, userSiteId]);
 
   // Get current user details if editing
   const editingUser = useMemo(() => {
@@ -90,8 +114,10 @@ export default function CreateUserPage() {
       role: formData.get("role"),
       department: formData.get("department"),
       department_id: formData.get("department"),
-      site: formData.get("site"),
-      site_id: formData.get("site"),
+      organization: isSuperAdmin ? (formData.get("organization") || null) : (userOrgId || null),
+      organization_id: isSuperAdmin ? (formData.get("organization") || null) : (userOrgId || null),
+      site: isSuperAdmin ? (formData.get("site") || null) : (userSiteId || null),
+      site_id: isSuperAdmin ? (formData.get("site") || null) : (userSiteId || null),
       employee_id: formData.get("employee_id"),
       designation: formData.get("designation"),
       mobile: formData.get("mobile"),
@@ -181,7 +207,7 @@ export default function CreateUserPage() {
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Department *</Label>
                     <select name="department" defaultValue={editingUser?.profile?.department || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-55 px-3 py-1 text-xs outline-none font-medium text-slate-700">
                       <option value="">Select...</option>
-                      {departments.map((d: any) => (
+                      {siteDepts.map((d: any) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
@@ -197,7 +223,7 @@ export default function CreateUserPage() {
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Role *</Label>
                     <select name="role" defaultValue={editingUser?.role || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-55 px-3 py-1 text-xs outline-none font-medium text-slate-700">
                       <option value="">Select...</option>
-                      {roles.map((r: any) => (
+                      {siteRoles.map((r: any) => (
                         <option key={r.id} value={r.role_name}>{r.role_name}</option>
                       ))}
                     </select>
@@ -214,20 +240,33 @@ export default function CreateUserPage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site</Label>
-                    <select name="site" defaultValue={editingUser?.profile?.site || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-55 px-3 py-1 text-xs outline-none font-medium text-slate-700">
-                      <option value="">Select...</option>
-                      {sites.map((s: any) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                  </div>
+                  {isSuperAdmin ? (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site</Label>
+                      <select name="site" defaultValue={editingUser?.profile?.site || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-55 px-3 py-1 text-xs outline-none font-medium text-slate-700">
+                        <option value="">Select...</option>
+                        {sites.map((s: any) => (
+                          <option key={s.id} value={s.id}>{s.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Site / Organization</Label>
+                      <input type="hidden" name="site" value={userSiteId || ""} />
+                      <input type="hidden" name="organization" value={userOrgId || ""} />
+                      <Input 
+                        value={`${user?.profile?.site_name || user?.site_name || "Assigned Site"} (${user?.profile?.organization_name || user?.organization_name || "Organization"})`} 
+                        disabled 
+                        className="text-xs bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 font-medium cursor-not-allowed" 
+                      />
+                    </div>
+                  )}
                   <div className="space-y-1.5">
                     <Label className="text-xs font-semibold text-slate-550 dark:text-slate-400">Reporting Manager</Label>
                     <select name="reporting_manager" defaultValue={editingUser?.profile?.reporting_manager || ""} className="w-full h-9 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-55 px-3 py-1 text-xs outline-none font-medium text-slate-700">
                       <option value="">Select...</option>
-                      {users.filter(u => u.id !== editingUser?.id).map((u: any) => (
+                      {siteUsers.filter((u: any) => u.id !== editingUser?.id).map((u: any) => (
                         <option key={u.id} value={u.id}>{u.name}</option>
                       ))}
                     </select>
@@ -256,7 +295,7 @@ export default function CreateUserPage() {
                 <Button type="button" variant="ghost" onClick={() => navigate("/setup/users-roles")} className="text-xs">
                   Cancel
                 </Button>
-                <Button type="submit" disabled={saveMutation.isPending} className="bg-orange-650 hover:bg-orange-700 text-white text-xs font-semibold">
+                <Button type="submit" disabled={saveMutation.isPending} className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
                   {saveMutation.isPending ? "Saving..." : "Save"}
                 </Button>
               </div>

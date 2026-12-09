@@ -13,7 +13,7 @@ const placeholderOption = () => (
 );
 
 const solutionTypeOptions = ["Cloud", "On-premise", "Hybrid"];
-const solutionForOptions = ["Vibe Connect", "Vibe Copilot", "HRMS"];
+const solutionForOptions = ["Citibank"];
 const billingTermOptions = ["Fixed", "Per site", "Per user"];
 const billingCycleOptions = ["Monthly", "Quarterly", "Six monthly", "Annual"];
 const projectDurationOptions = [

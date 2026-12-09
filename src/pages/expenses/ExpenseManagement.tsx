@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { downloadFile } from '@/utils/downloadFile';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
 import { WorkflowContainer } from '@/components/workflow/WorkflowContainer';
 import { DataTablePagination } from "@/components/ui/data-table-pagination";
 
@@ -55,6 +56,9 @@ const statusConfig = {
 
 export default function ExpenseManagement() {
   const { token, user } = useAuth();
+  const { canCreate: canCreateMain } = usePermissions('procurement:expenses');
+  const { canCreate: canCreateSub } = usePermissions('procurement:expenses_create');
+  const canCreateExpense = canCreateMain || canCreateSub;
   const location = useLocation();
   const navigate = useNavigate();
   const isCreateRoute = location.pathname === '/expenses/create';
@@ -198,7 +202,7 @@ export default function ExpenseManagement() {
               <Download className="h-4 w-4 mr-2" />
               Export
             </Button>
-            {user && (user.role === 'site_engineer' || user.role === 'store_keeper' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'site_manager') && (
+            {canCreateExpense && (
               <Button onClick={() => navigate('/expenses/create')}>
                 <Plus className="h-4 w-4 mr-2" />
                 Create Expense
@@ -335,6 +339,7 @@ function ExpenseTable({
   onViewDetail: (expense: Expense) => void;
 }) {
   const { user } = useAuth();
+  const { canApprove: canApproveExpense } = usePermissions('procurement:expenses');
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 10;
 
@@ -391,7 +396,7 @@ function ExpenseTable({
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" onClick={() => onViewDetail(expense)}>View</Button>
-                        {showApprovalActions && expense.status === 'pending' && onStatusUpdate && user && (user.role === 'finance_manager' || user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role)) && (
+                        {showApprovalActions && expense.status === 'pending' && onStatusUpdate && canApproveExpense && (
                           <>
                             <Button variant="default" size="sm" onClick={() => onStatusUpdate(expense.id, 'approved')}>Approve</Button>
                             <Button variant="destructive" size="sm" onClick={() => onStatusUpdate(expense.id, 'rejected')}>Reject</Button>

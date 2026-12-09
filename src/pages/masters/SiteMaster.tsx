@@ -33,7 +33,7 @@ const initialSites: SiteItem[] = [
     organizationId: '45',
     siteProject: 'VC - Demo',
     address: '-',
-    productType: 'Vibecopilot',
+    productType: 'Citibank',
     contact: '-',
     totalUsers: 9,
     status: 'active',
@@ -252,7 +252,7 @@ export default function SiteMaster() {
   const [formBudgetLimit, setFormBudgetLimit] = useState('1000000');
   const [formActiveProjects, setFormActiveProjects] = useState('1');
   const [formManagerName, setFormManagerName] = useState('Vikram Chaudhary');
-  const [formManagerEmail, setFormManagerEmail] = useState('vikram@vibecopilot.com');
+  const [formManagerEmail, setFormManagerEmail] = useState('vikram@citibank.com');
 
   // Contact Person
   const [contactName, setContactName] = useState('John Doe');
@@ -281,7 +281,7 @@ export default function SiteMaster() {
     const matchesSearch = site.siteProject.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           site.company.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesProductType = productTypeFilter === 'all' || 
-                               (productTypeFilter === 'vibecopilot' && site.productType === 'Vibecopilot') ||
+                               (productTypeFilter === 'citibank' && site.productType === 'Citibank') ||
                                (productTypeFilter === 'none' && site.productType === '-');
     return matchesSearch && matchesProductType;
   });
@@ -380,7 +380,7 @@ export default function SiteMaster() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">Product Type</SelectItem>
-                        <SelectItem value="vibecopilot">Vibecopilot</SelectItem>
+                        <SelectItem value="citibank">Citibank</SelectItem>
                         <SelectItem value="none">-</SelectItem>
                       </SelectContent>
                     </Select>

@@ -14,6 +14,12 @@ export interface WorkflowStep {
   id: number;
   step_sequence: number;
   assigned_role_name: string;
+  stage_name?: string | null;
+  stage_slug?: string | null;
+  assignment_type?: 'role' | 'reporting_manager' | 'permission' | string;
+  required_permission?: string | null;
+  execution_type?: 'sequential' | 'parallel' | string;
+  assigned_user?: string | null;
   status: 'pending' | 'approved' | 'rejected' | 'escalated' | 'queued' | 'cancelled';
   sla_hours: number;
   due_at: string;

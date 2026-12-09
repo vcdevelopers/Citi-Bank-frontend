@@ -4,6 +4,18 @@ import { ApprovalModal } from './ApprovalModal';
 import { WorkflowStep } from '@/hooks/useWorkflow';
 import { CheckCircle2, XCircle, Send, ShieldAlert, ArrowRight } from 'lucide-react';
 import { RoleLabels, UserRole } from '@/types';
+import { useAuth } from '@/contexts/AuthContext';
+import { usePermissions } from '@/hooks/usePermissions';
+
+const MODULE_TO_FEATURE_KEY: Record<string, string> = {
+  indents: 'procurement:indents',
+  rfqs: 'procurement:rfqs',
+  orders: 'procurement:orders',
+  invoices: 'procurement:billing',
+  payments: 'procurement:payments',
+  expenses: 'procurement:expenses',
+  budgets: 'procurement:budgets',
+};
 
 interface WorkflowActionsProps {
   module: string;
@@ -34,11 +46,24 @@ export const WorkflowActions: React.FC<WorkflowActionsProps> = ({
   const [modalOpen, setModalOpen] = useState(false);
   const [actionType, setActionType] = useState<'approve' | 'reject' | 'hold'>('approve');
   const [loading, setLoading] = useState(false);
+  const { user } = useAuth();
+  const featureKey = MODULE_TO_FEATURE_KEY[module] || `procurement:${module}`;
+  const { canApprove: hasModuleApprove } = usePermissions(featureKey);
 
-  const activeStep = steps.find(
-    (s) => (s.status === 'pending' || s.status === 'escalated') && 
-           (s.assigned_role_name === currentUserRole || currentUserRole === 'super_admin')
-  );
+  const activeStep = steps.find((s) => {
+    if (s.status !== 'pending' && s.status !== 'escalated') return false;
+    if (currentUserRole === 'super_admin') return true;
+    if (s.assignment_type === 'reporting_manager') {
+      return !!(s.assigned_user && user?.id && String(s.assigned_user) === String(user.id));
+    }
+    if (s.assignment_type === 'permission') {
+      return hasModuleApprove;
+    }
+    if (s.assigned_user && user?.id && String(s.assigned_user) === String(user.id)) {
+      return true;
+    }
+    return s.assigned_role_name === currentUserRole;
+  });
 
   const canApprove = !!activeStep;
   const hasPendingSteps = steps.some(s => s.status === 'pending' || s.status === 'escalated');

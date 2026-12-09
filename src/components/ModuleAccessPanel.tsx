@@ -94,7 +94,7 @@ export default function ModuleAccessPanel({
             <h4 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">{section.title}</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-y-4 gap-x-8">
               {section.items.map((item) => {
-                const fullKey = `${section.id}:${item.key}`;
+                const fullKey = item.key.includes(':') ? item.key : `${section.id}:${item.key}`;
                 return (
                   <label key={fullKey} className="flex items-center gap-3 cursor-pointer">
                     <input

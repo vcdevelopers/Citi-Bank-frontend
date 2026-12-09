@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
 import { authAPI } from '@/api/auth';
 import { toast } from '@/hooks/use-toast';
-import { User, Lock, Loader2, Mail, Building2, Briefcase, Pencil } from 'lucide-react';
+import { User, Lock, Loader2, Mail, Building2, Briefcase, Pencil, MapPin, Eye, EyeOff } from 'lucide-react';
 import { RoleLabels } from '@/types';
 
 interface AccountModalProps {
@@ -28,6 +28,8 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
     name: '',
     department: '',
     phone_number: '',
+    organization_name: '',
+    site_name: '',
   });
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
@@ -38,6 +40,9 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
     confirm_password: '',
   });
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   useEffect(() => {
     if (user && isOpen) {
@@ -51,10 +56,14 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
     try {
       const res = await authAPI.me();
       if (res) {
+        const p = res.profile || {};
+        const rawDept = res.department_name || p.department_name || (!/^\d+$/.test(String(res.department || '').trim()) ? res.department : '');
         setProfileData({
           name: res.name || '',
-          department: res.department || '',
-          phone_number: res.profile?.phone_number || '',
+          department: rawDept || '',
+          phone_number: p.phone_number || '',
+          organization_name: res.organization_name || p.organization_name || user?.profile?.organization_name || '',
+          site_name: res.site_name || p.site_name || user?.profile?.site_name || '',
         });
       }
     } catch (error) {
@@ -135,9 +144,17 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
     return name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
   };
 
+  const orgDisplayName = profileData.organization_name || user.profile?.organization_name || (user.role === 'super_admin' ? 'Citi Bank (Global)' : 'Not Assigned');
+  const siteDisplayName = profileData.site_name || user.profile?.site_name || (user.role === 'super_admin' ? 'All Sites' : 'Not Assigned');
+  const currentDept = profileData.department || user.profile?.department_name || '';
+  const isNumericOnly = /^\d+$/.test(String(currentDept).trim());
+  const deptDisplayName = (user.role === 'super_admin') 
+    ? 'All Departments' 
+    : (isNumericOnly ? 'Not Assigned' : (currentDept || 'Not Assigned'));
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-[750px] p-0 overflow-hidden bg-[#FAFAFA] border-none rounded-2xl gap-0">
+      <DialogContent className="max-w-[840px] w-full p-0 overflow-hidden bg-[#FAFAFA] border-none rounded-2xl gap-0">
         <div className="flex min-h-[500px]">
           {/* Left Sidebar */}
           <div className="w-[200px] bg-[#F7F8FA] border-r border-slate-100 flex flex-col p-6">
@@ -189,29 +206,54 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
                       </Button>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 mt-8">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-8">
                       {/* Contact Info Card */}
-                      <div className="bg-[#F8F9FB] border border-slate-100 rounded-2xl p-5">
-                        <h4 className="text-xs font-bold tracking-wider text-slate-600 uppercase mb-4">Contact Info</h4>
+                      <div className="bg-[#F8F9FB] border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+                        <h4 className="text-xs font-bold tracking-wider text-slate-500 uppercase mb-4">Contact Info</h4>
                         <div className="space-y-4">
-                          <div className="flex items-center gap-3 text-slate-700">
-                            <Mail className="h-4 w-4 text-slate-500 shrink-0" />
-                            <span className="text-sm font-medium truncate" title={user.email}>{user.email}</span>
+                          <div className="flex items-start gap-3 text-slate-700">
+                            <Mail className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">Email Address</span>
+                              <span className="text-sm font-semibold text-slate-800 break-all">{user.email}</span>
+                            </div>
                           </div>
+                          {profileData.phone_number ? (
+                            <div className="flex items-start gap-3 text-slate-700">
+                              <User className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                              <div className="min-w-0 flex-1">
+                                <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">Phone Number</span>
+                                <span className="text-sm font-semibold text-slate-800">{profileData.phone_number}</span>
+                              </div>
+                            </div>
+                          ) : null}
                         </div>
                       </div>
 
-                      {/* Organization Card */}
-                      <div className="bg-[#F8F9FB] border border-slate-100 rounded-2xl p-5">
-                        <h4 className="text-xs font-bold tracking-wider text-slate-600 uppercase mb-4">Organization</h4>
+                      {/* Organization & Site Card */}
+                      <div className="bg-[#F8F9FB] border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+                        <h4 className="text-xs font-bold tracking-wider text-slate-500 uppercase mb-4">Organization & Site</h4>
                         <div className="space-y-4">
-                          <div className="flex items-center gap-3 text-slate-700">
-                            <Building2 className="h-4 w-4 text-slate-500 shrink-0" />
-                            <span className="text-sm font-medium truncate">Campus Procurement</span>
+                          <div className="flex items-start gap-3 text-slate-700">
+                            <Building2 className="h-4 w-4 text-blue-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">Organization</span>
+                              <span className="text-sm font-semibold text-slate-800 break-words">{orgDisplayName}</span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-3 text-slate-700">
-                            <Briefcase className="h-4 w-4 text-slate-500 shrink-0" />
-                            <span className="text-sm font-medium truncate">Department: {profileData.department || 'Not specified'}</span>
+                          <div className="flex items-start gap-3 text-slate-700">
+                            <MapPin className="h-4 w-4 text-indigo-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">Site / Project</span>
+                              <span className="text-sm font-semibold text-slate-800 break-words">{siteDisplayName}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-start gap-3 text-slate-700">
+                            <Briefcase className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 flex-1">
+                              <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">Department</span>
+                              <span className="text-sm font-semibold text-slate-800 break-words">{deptDisplayName}</span>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -283,39 +325,69 @@ export function AccountModal({ isOpen, onClose }: AccountModalProps) {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="current_password">Current Password</Label>
-                      <Input 
-                        id="current_password" 
-                        name="current_password" 
-                        type="password" 
-                        value={securityData.current_password} 
-                        onChange={handleSecurityChange} 
-                        required 
-                        className="bg-white"
-                      />
+                      <div className="relative">
+                        <Input 
+                          id="current_password" 
+                          name="current_password" 
+                          type={showCurrentPassword ? "text" : "password"}
+                          value={securityData.current_password} 
+                          onChange={handleSecurityChange} 
+                          required 
+                          className="bg-white pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          aria-label={showCurrentPassword ? "Hide current password" : "Show current password"}
+                        >
+                          {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="new_password">New Password</Label>
-                      <Input 
-                        id="new_password" 
-                        name="new_password" 
-                        type="password" 
-                        value={securityData.new_password} 
-                        onChange={handleSecurityChange} 
-                        required 
-                        className="bg-white"
-                      />
+                      <div className="relative">
+                        <Input 
+                          id="new_password" 
+                          name="new_password" 
+                          type={showNewPassword ? "text" : "password"}
+                          value={securityData.new_password} 
+                          onChange={handleSecurityChange} 
+                          required 
+                          className="bg-white pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                        >
+                          {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="confirm_password">Confirm New Password</Label>
-                      <Input 
-                        id="confirm_password" 
-                        name="confirm_password" 
-                        type="password" 
-                        value={securityData.confirm_password} 
-                        onChange={handleSecurityChange} 
-                        required 
-                        className="bg-white"
-                      />
+                      <div className="relative">
+                        <Input 
+                          id="confirm_password" 
+                          name="confirm_password" 
+                          type={showConfirmPassword ? "text" : "password"}
+                          value={securityData.confirm_password} 
+                          onChange={handleSecurityChange} 
+                          required 
+                          className="bg-white pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                          aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                        >
+                          {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
                     </div>
                   </div>
 

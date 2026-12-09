@@ -47,6 +47,13 @@ export function BrandingProvider({ children }: { children: React.ReactNode }) {
   // Sync with backend on mount
   useEffect(() => {
     fetchBranding();
+    const handleRefresh = () => fetchBranding();
+    window.addEventListener('permissions-updated', handleRefresh);
+    window.addEventListener('storage', handleRefresh);
+    return () => {
+      window.removeEventListener('permissions-updated', handleRefresh);
+      window.removeEventListener('storage', handleRefresh);
+    };
   }, []);
 
   const fetchBranding = async () => {

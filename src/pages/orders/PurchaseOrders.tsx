@@ -75,7 +75,9 @@ export default function PurchaseOrders() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { token, user } = useAuth();
-  const { canCreate, canEdit, canDelete } = usePermissions('procurement:orders');
+  const { canCreate, canEdit, canDelete, canApprove } = usePermissions('procurement:orders');
+  const { canCreate: canCreateInvoice } = usePermissions('procurement:billing');
+  const { canCreate: canCreateGRN } = usePermissions('procurement:grn');
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
@@ -524,19 +526,19 @@ export default function PurchaseOrders() {
                                       Edit Draft
                                     </DropdownMenuItem>
                                   )}
-                                  {user && (user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'procurement_manager' || user.role === 'procurement_executive') && (
+                                  {canCreate && (
                                     <DropdownMenuItem onClick={() => handleDuplicatePO(po)}>
                                       <Copy className="h-4 w-4 mr-2 text-blue-500" />
                                       Duplicate PO
                                     </DropdownMenuItem>
                                   )}
-                                  {po.status !== 'archived' && user && (user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'procurement_manager') && (
+                                  {po.status !== 'archived' && (canEdit || canApprove) && (
                                     <DropdownMenuItem onClick={() => handleArchivePO(po)}>
                                       <Archive className="h-4 w-4 mr-2 text-purple-500" />
                                       Archive PO
                                     </DropdownMenuItem>
                                   )}
-                                  {po.status !== 'closed' && po.status !== 'draft' && user && (user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'procurement_manager') && (
+                                  {po.status !== 'closed' && po.status !== 'draft' && (canEdit || canApprove) && (
                                     <DropdownMenuItem onClick={() => handleClosePO(po)}>
                                       <CheckSquare className="h-4 w-4 mr-2 text-emerald-500" />
                                       Close PO
@@ -548,13 +550,13 @@ export default function PurchaseOrders() {
                                       Delete PO
                                     </DropdownMenuItem>
                                   )}
-                                  {po.status === 'approved' && user && (user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'procurement_manager' || user.role === 'vendor') && (
+                                  {po.status === 'approved' && (canCreateInvoice || user?.role === 'vendor') && (
                                     <DropdownMenuItem onClick={() => handleCreateInvoiceFromPO(po)}>
                                       <CheckSquare className="h-4 w-4 mr-2 text-indigo-500" />
                                       Create Invoice
                                     </DropdownMenuItem>
                                   )}
-                                  {(po.status === 'approved' || po.status === 'active' || po.status === 'vendor_accepted' || po.status === 'closed') && user && (user.role === 'super_admin' || ['cxo', 'cxo_citi', 'cxo_emb'].includes(user.role) || user.role === 'procurement_manager' || user.role === 'store_keeper' || user.role === 'site_manager' || user.role === 'site_keeper') && (
+                                  {(po.status === 'approved' || po.status === 'active' || po.status === 'vendor_accepted' || po.status === 'closed') && canCreateGRN && (
                                     <DropdownMenuItem onClick={() => handleCreateGRNFromPO(po)}>
                                       <Package className="h-4 w-4 mr-2 text-orange-500" />
                                       Create GRN

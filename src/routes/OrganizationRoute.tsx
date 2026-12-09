@@ -24,25 +24,33 @@ export function OrganizationRoute({ children }: OrganizationRouteProps) {
   // Super Admin / HOD role checks bypass organization restrictions if needed
   const ORGANIZATION_BYPASS_ROLES = [
     'super_admin',
-    'cxo'
+    'cxo',
+    'admin',
+    'client_admin',
   ];
 
   if (ORGANIZATION_BYPASS_ROLES.some(role => user.role.toLowerCase().includes(role))) {
     return <>{children}</>;
   }
 
+  // Resolve organization context flexibly across profile or top-level properties
+  const userOrgId = user.profile?.organization_id 
+    || (user.profile as any)?.organization 
+    || (user as any).organization_id 
+    || (user as any).organization
+    || user.profile?.site_id
+    || (user as any).site_id;
+
   // Add Debug Logging
   console.log('[OrganizationRoute Debug]', {
     role: user.role,
-    organization_id: user.profile?.organization_id,
-    organization_name: user.profile?.organization_name,
+    organization_id: userOrgId,
     profile: user.profile,
-    blocked: !user.profile || !user.profile.organization_id,
-    reason: !user.profile ? 'profile is null' : (!user.profile.organization_id ? 'organization_id is null/missing' : 'none')
+    blocked: !userOrgId,
   });
 
   // Restrict routes if user does not belong to any Organization context
-  if (!user.profile || !user.profile.organization_id) {
+  if (!userOrgId) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-rose-50 p-4">
         <div className="bg-white p-6 rounded-lg shadow-xl border-2 border-rose-500 max-w-lg w-full">

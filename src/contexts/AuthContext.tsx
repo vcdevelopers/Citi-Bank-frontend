@@ -89,6 +89,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
+    const handlePermsUpdated = () => {
+      refreshUser().catch(() => {});
+    };
+    window.addEventListener('permissions-updated', handlePermsUpdated);
+    return () => window.removeEventListener('permissions-updated', handlePermsUpdated);
+  }, []);
+
+  useEffect(() => {
     const handleUrlToken = async () => {
       const params = new URLSearchParams(window.location.search);
       const urlToken = params.get('token');
